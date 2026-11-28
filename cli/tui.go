@@ -51,6 +51,11 @@ type listedUnder struct {
 
 const tuiShownVersion = 1
 
+// onTerminal is whether a person holds the keyboard and sees the screen. A test stubs it.
+var onTerminal = func() bool {
+	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+}
+
 func newTUICommand() *cobra.Command {
 	var (
 		view         string
@@ -80,7 +85,7 @@ func newTUICommand() *cobra.Command {
 				return goclikit.UsageError(errors.New("--once prints a frame and --json what it is drawn from, so give one of them"))
 			}
 			printing := once || asJSON
-			if !printing && (!term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd()))) {
+			if !printing && !onTerminal() {
 				return goclikit.UsageError(errors.New("projects tui needs a terminal; --once prints one frame and --json what it is drawn from"))
 			}
 			source, err := openDataSource(cmd)

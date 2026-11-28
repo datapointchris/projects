@@ -72,12 +72,29 @@ var projectHints = []string{
 	"A project is named in full or by its id; every project: projects list --status all",
 }
 
+// runRoot answers `projects` bare with the board on a terminal and its help anywhere else,
+// and refuses a word naming no command the way every namespace does.
+func runRoot(board *cobra.Command) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return goclikit.UnknownCommand(cmd, args[0])
+		}
+		if !onTerminal() {
+			return cmd.Help()
+		}
+		board.SetContext(cmd.Context())
+		return board.RunE(board, nil)
+	}
+}
+
 func NewRootCommand() *cobra.Command {
+	board := withAPIFlag(newTUICommand())
 	root := goclikit.AsNamespace(&cobra.Command{
 		Use:   "projects",
 		Short: "Projects, the items that finish them, and the order to take them in",
 		Long: "A project is bounded work, and its items are the steps that finish it. Each item\n" +
 			"has tasks, dependencies on other items, and a place in one or more projects.\n" +
+			"Bare `projects` opens `projects tui`, and prints this help with no terminal.\n" +
 			"\n" +
 			"The project verbs sit at the root, and the item verbs under `projects items`:\n" +
 			"`projects list` becomes `projects items list` by adding the noun. Every read\n" +
@@ -98,6 +115,7 @@ func NewRootCommand() *cobra.Command {
 		// An unknown word reaches the namespace's own refusal, which exits 2, rather
 		// than cobra's root validator, which exits 1.
 		Args: cobra.ArbitraryArgs,
+		RunE: runRoot(board),
 	})
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return goclikit.UsageError(err)
@@ -137,7 +155,7 @@ func NewRootCommand() *cobra.Command {
 		withAPIFlag(newProjectsDeleteCommand()),
 	)...)
 	root.AddCommand(inGroup(groupItems, withAPIFlag(newItemsCommand()))...)
-	root.AddCommand(inGroup(groupScreen, withAPIFlag(newTUICommand()))...)
+	root.AddCommand(inGroup(groupScreen, board)...)
 	root.AddCommand(inGroup(groupSetup, newAuthCommand(), VersionCmd(), UpdateCmd())...)
 	return root
 }

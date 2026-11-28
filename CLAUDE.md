@@ -169,7 +169,9 @@ One carve-out is declared here rather than assumed:
 
 ## `projects` is a command line, and `projects tui` is the board
 
-Bare `projects` prints help. The project verbs sit at the root, and the item verbs under
+Bare `projects` opens the board where stdin and stdout are both terminals, and prints help
+otherwise, so an agent or a script still reads the help. `runRoot` in `cli/root.go` decides it on
+`onTerminal` in `cli/tui.go`. The project verbs sit at the root, and the item verbs under
 `projects items`, with `tasks`, `dependencies` and `memberships` as nouns under it. `cli/root.go`
 builds the tree. Help renders through `gotermstyle/cobrahelp`.
 
