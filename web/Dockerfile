@@ -28,10 +28,10 @@ COPY Caddyfile.docker /etc/caddy/Caddyfile
 # Caddy writes its instance id under /data and reads /config. A cluster mounts
 # both writable over a read-only root, and anywhere else the image's own copies
 # have to be writable by the process.
-RUN chown 10501:10501 /data /config
+RUN chown 10027:10027 /data /config
 
 # A numeric uid, so a cluster's runAsNonRoot can check it.
-USER 10501:10501
+USER 10027:10027
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

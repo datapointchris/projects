@@ -75,9 +75,12 @@ spec:
       # wherever a Service named postgres shares the namespace, and the API reads
       # POSTGRES_PORT as a number.
       enableServiceLinks: false
-      # The image's numeric USER is the uid, so runAsNonRoot can check it.
+      # The pod names its uid, because an admission policy reads the pod spec and never the
+      # image's USER. 10026 is the image's USER too.
       securityContext:
         runAsNonRoot: true
+        runAsUser: 10026
+        runAsGroup: 10026
         seccompProfile:
           type: RuntimeDefault
       # Covers the preStop sleep plus drainTimeout in api/main.go, with room to spare.

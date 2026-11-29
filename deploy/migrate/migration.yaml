@@ -50,8 +50,11 @@ spec:
       automountServiceAccountToken: false
       # As in app/: a Service named postgres would otherwise set POSTGRES_PORT.
       enableServiceLinks: false
+      # As in app/: the pod names the uid of the image it shares with the API.
       securityContext:
         runAsNonRoot: true
+        runAsUser: 10026
+        runAsGroup: 10026
         seccompProfile:
           type: RuntimeDefault
       containers:

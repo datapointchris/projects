@@ -28,7 +28,7 @@ RUN apk add --no-cache ca-certificates tzdata
 COPY --from=builder /projects-api /usr/local/bin/projects-api
 
 # A numeric uid, so a cluster's runAsNonRoot can check it.
-USER 10500:10500
+USER 10026:10026
 EXPOSE 8000
 
 # Migrations run as their own step before a rollout: `projects-api migrate` in this image.
