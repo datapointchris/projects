@@ -85,8 +85,8 @@ github.com/datapointchris/goapiauth v0.2.0 h1:Bqo+F5X70YnmRgWNIpqohFT5brScxt8288
 github.com/datapointchris/goapiauth v0.2.0/go.mod h1:R5j+QfvEqu0mTwap4nz13fq5RRuXwKGUnAH6VvfhLmQ=
 github.com/datapointchris/gobrowserlogin v0.2.0 h1:rJ8MlbL//Xvy8uJbjXR8Hy/57nyaMxFliaw2zEvgoGw=
 github.com/datapointchris/gobrowserlogin v0.2.0/go.mod h1:wfN8b/nONCpCdrZH2S15bNNK6YSqtVjpxgeQanY5Yw8=
-github.com/datapointchris/goclikit v0.5.3 h1:6ec9nuswLXeIqZLa0YVEQeqsCnrjkqF/3gDtCBSowNQ=
-github.com/datapointchris/goclikit v0.5.3/go.mod h1:hEbplQyvrWq5m5UepXVNKfv8jvvlmQshNMrWdoHBb6Y=
+github.com/datapointchris/goclikit v0.9.0 h1:myf3mFhUjJnp85+QOzxtxPmf72j3v2tnkeHi80mAZiw=
+github.com/datapointchris/goclikit v0.9.0/go.mod h1:qbIw29ARw46x2ZkpugSCot7bVXoifn2bJFp9Glp19o0=
 github.com/datapointchris/goclilogin v0.10.0 h1:ZAPgTNAYa5HJmrZhSz9v1JZllyk2Z2gjAAV7fPxfo9Y=
 github.com/datapointchris/goclilogin v0.10.0/go.mod h1:v5c/6tsdaSJWZTvdAmFWBn9IIj6L7vwYiz5LwS/Fdic=
 github.com/datapointchris/goselfupdate v0.11.0 h1:aUJ27Cm9ZNGMfC7+kKChBsnm8offBE99wwUa10lFo2w=
@@ -315,6 +315,8 @@ go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ
 go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
 go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0 h1:8tvICD4vSTOOsNrsI4Ljf6C+6UKvpTEH5XY3JMoyPoo=
 go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0/go.mod h1:z9+yiacE0IHRqM4qFfkbt/JYlmYXgss8GY/jXoNuPJI=
+go.opentelemetry.io/contrib/propagators/envcar v0.72.0 h1:qQD0vhMfPszrsmKawPJwbj4CvBqswbaotIzvZ1JOHtA=
+go.opentelemetry.io/contrib/propagators/envcar v0.72.0/go.mod h1:MQgMBQ6sXaNiOVN4StGJObFWp1RPigcDDASoBc8sHek=
 go.opentelemetry.io/otel v1.47.0 h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM=
 go.opentelemetry.io/otel v1.47.0/go.mod h1:8wS9O2qfXrYrzp6hIF/HOYJJf/wIhFPhR2xLuP+iXQU=
 go.opentelemetry.io/otel/log v1.47.0 h1:cOTS1CcLbSQeZKanGJ+0JpF/+t4PELi3O3bbl2lqCcI=

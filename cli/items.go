@@ -310,7 +310,7 @@ func newItemsEditCommand() *cobra.Command {
 		Long: "Updates only the fields whose flags you pass. --notes \"\" clears the notes, and\n" +
 			"--repo \"\" unlinks the item from its repo. complete, reopen, archive and\n" +
 			"unarchive change its state.",
-		Example: "  projects items edit 118 --notes \"$(cat notes.md)\"\n" +
+		Example: "  projects items edit 118 --notes-file notes.md\n" +
 			"  projects items edit 118 --title \"New title\"\n" +
 			"  projects items edit 118 --repo photo-sorter --json",
 		Args: cobra.ExactArgs(1),

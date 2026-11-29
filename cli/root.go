@@ -165,7 +165,7 @@ func NewRootCommand() *cobra.Command {
 func Execute() int {
 	root := NewRootCommand()
 	err := goclikit.Execute(context.Background(), root, autoupdate.Config{Update: UpdateConfig()},
-		goclikit.WithNotFound(notFound))
+		goclikit.WithNotFound(notFound), goclikit.WithTextFileFlags("notes", "description"))
 	var code exitCode
 	if err != nil && !errors.As(err, &code) && !errors.Is(err, goclikit.ErrReported) {
 		_, _ = fmt.Fprintln(root.ErrOrStderr(), "error:", err)

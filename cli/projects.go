@@ -152,7 +152,7 @@ func newProjectsCreateCommand() *cobra.Command {
 			"tag the items with --repo instead.",
 		Example: "  projects create --name \"Kitchen remodel\"\n" +
 			"  projects create --name \"Sell unused gear\" --kind chore\n" +
-			"  projects create --name \"Learn to sail\" --description \"$(cat plan.md)\" --json",
+			"  projects create --name \"Learn to sail\" --description-file plan.md --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if name == "" {

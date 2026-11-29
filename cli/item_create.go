@@ -34,7 +34,7 @@ func newItemsCreateCommand() *cobra.Command {
 			"the item.",
 		Example: "  projects items create\n" +
 			"  projects items create --project \"Kitchen remodel\" --title \"Get three quotes\"\n" +
-			"  projects items create --project \"Kitchen remodel\" --title \"Pick tile\" --notes \"$(cat tile.md)\"",
+			"  projects items create --project \"Kitchen remodel\" --title \"Pick tile\" --notes-file tile.md",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			answers := flagAnswers(cmd, "title", "project", "repo", "notes")

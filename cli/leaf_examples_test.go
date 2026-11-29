@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -13,6 +14,9 @@ import (
 //
 // A hidden or deprecated command is listed on no help screen, so it owes no
 // reader an example.
+//
+// No example passes a file's text through $(cat ...), which a command guard
+// can refuse. Each text flag's -file twin is the form an example shows.
 func TestEveryLeafAReaderReachesCarriesAnExample(t *testing.T) {
 	leaves := 0
 	var walk func(cmd *cobra.Command)
@@ -26,6 +30,9 @@ func TestEveryLeafAReaderReachesCarriesAnExample(t *testing.T) {
 		leaves++
 		if cmd.Example == "" {
 			t.Errorf("%s: runnable leaf has no Example", cmd.CommandPath())
+		}
+		if strings.Contains(cmd.Example, "$(cat ") {
+			t.Errorf("%s: an example passes a file's text through $(cat ...)", cmd.CommandPath())
 		}
 	}
 	walk(NewRootCommand())
