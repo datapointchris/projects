@@ -44,9 +44,7 @@ func (b *Backend) GetProject(id string) (*model.ProjectWithItemCount, error) {
 }
 
 func (b *Backend) CreateProject(input model.CreateProject) (*model.Project, error) {
-	answered, err := b.client.CreateProject(b.ctx(), NewProject{
-		Name: input.Name, Description: input.Description, Kind: input.Kind, Position: input.Position,
-	})
+	answered, err := b.client.CreateProject(b.ctx(), input)
 	if err != nil {
 		return nil, err
 	}

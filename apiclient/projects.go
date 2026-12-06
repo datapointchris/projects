@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/datapointchris/projects/api/wire"
+	"github.com/datapointchris/projects/model"
 )
 
 // ProjectQuery narrows the project list. An empty Status leaves the API's
@@ -17,13 +18,9 @@ type ProjectQuery struct {
 	Limit  *int
 }
 
-// NewProject is what a create sends. Nil fields take the API's defaults.
-type NewProject struct {
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
-	Kind        *string `json:"kind,omitempty"`
-	Position    *int    `json:"position,omitempty"`
-}
+// NewProject is what a create sends. Nil fields take the API's defaults. It is
+// the service's own create input, so every field a create takes reaches the API.
+type NewProject = model.CreateProject
 
 // ProjectChanges is a project edit. A nil field is left as it is, and a Clear
 // flag empties its field.
