@@ -3,33 +3,93 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 
+	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
+
 	"github.com/datapointchris/projects/api/wire"
 	"github.com/datapointchris/projects/model"
 )
 
-func newTable(out io.Writer) *tabwriter.Writer {
-	return tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+// columnGap is the spaces between two columns of a table.
+const columnGap = 2
+
+// fallbackWidth is the width a table fits where stdout is a terminal that reports
+// no size, which is the width x/term itself assumes.
+const fallbackWidth = 80
+
+// tableWidth is the width a table on out fits: the width its terminal reports,
+// fallbackWidth where that terminal reports none, and 0 where out is no terminal.
+// A pipe or a file has no line to wrap on, so it gets every cell whole.
+func tableWidth(out io.Writer) int {
+	file, ok := out.(*os.File)
+	if !ok || !term.IsTerminal(int(file.Fd())) {
+		return 0
+	}
+	if width, _, err := term.GetSize(int(file.Fd())); err == nil && width > 0 {
+		return width
+	}
+	return fallbackWidth
+}
+
+// printTable lays rows out in aligned columns, the first row being the header.
+// On a terminal the cell in column fit is cut with … to what the width leaves
+// after the other columns. A row never wraps, so a long title cannot push the
+// number after it onto a line of its own.
+func printTable(out io.Writer, rows [][]string, fit int) {
+	if width := tableWidth(out); width > 0 {
+		fitColumn(rows, fit, width)
+	}
+	tw := tabwriter.NewWriter(out, 0, 4, columnGap, ' ', 0)
+	for _, row := range rows {
+		_, _ = fmt.Fprintln(tw, strings.Join(row, "\t"))
+	}
+	_ = tw.Flush()
+}
+
+// fitColumn cuts each cell in column fit to the room a line of width leaves
+// once every other column takes its widest cell and its gap.
+func fitColumn(rows [][]string, fit, width int) {
+	if len(rows) == 0 {
+		return
+	}
+	columns := len(rows[0])
+	taken := columnGap * (columns - 1)
+	for column := range columns {
+		if column == fit {
+			continue
+		}
+		widest := 0
+		for _, row := range rows {
+			widest = max(widest, ansi.StringWidth(row[column]))
+		}
+		taken += widest
+	}
+	room := max(width-taken, 1)
+	for _, row := range rows {
+		row[fit] = ansi.Truncate(row[fit], room, "…")
+	}
 }
 
 // printProjectsTable leads with the name, which is how a person addresses a
 // project. The UUID stays in --json and `projects show`, because 36 characters of
-// it push a row past an 80-column terminal.
+// it push a row past an 80-column terminal. REPOS is the column a narrow terminal
+// cuts, because it is last and the rest identify the project.
 func printProjectsTable(out io.Writer, projects []wire.ProjectWithItemCount, withStatus bool) {
 	if len(projects) == 0 {
 		_, _ = fmt.Fprintln(out, "No projects yet. Create one with `projects create --name ...`.")
 		return
 	}
-	tw := newTable(out)
 	header := []string{"NAME", "KIND", "OPEN", "DONE", "ITEMS", "POS", "REPOS"}
 	if withStatus {
 		header = slices.Insert(header, 2, "STATUS")
 	}
-	_, _ = fmt.Fprintln(tw, strings.Join(header, "\t"))
+	rows := [][]string{header}
 	for _, p := range projects {
 		fields := []string{p.Name, p.Kind}
 		if withStatus {
@@ -37,9 +97,9 @@ func printProjectsTable(out io.Writer, projects []wire.ProjectWithItemCount, wit
 		}
 		fields = append(fields, strconv.Itoa(p.OpenCount), strconv.Itoa(p.CompletedCount), strconv.Itoa(p.ItemCount),
 			strconv.Itoa(p.Position), repoList(p.Repos))
-		_, _ = fmt.Fprintln(tw, strings.Join(fields, "\t"))
+		rows = append(rows, fields)
 	}
-	_ = tw.Flush()
+	printTable(out, rows, len(header)-1)
 }
 
 func printProjectDetail(out io.Writer, p wire.ProjectWithItemCount, items []wire.ProjectItemInProject) {
@@ -70,12 +130,11 @@ func printProjectItemsTable(out io.Writer, items []wire.ProjectItemInProject) {
 		_, _ = fmt.Fprintln(out, "No items.")
 		return
 	}
-	tw := newTable(out)
-	_, _ = fmt.Fprintln(tw, "  #\tSTATUS\tTITLE\tID")
+	rows := [][]string{{"  #", "STATUS", "TITLE", "ID"}}
 	for _, it := range items {
-		_, _ = fmt.Fprintf(tw, "  %d\t%s\t%s\t%s\n", it.Position, it.Status, it.Title, handle(it.Number, it.ID))
+		rows = append(rows, []string{"  " + strconv.Itoa(it.Position), it.Status, it.Title, handle(it.Number, it.ID)})
 	}
-	_ = tw.Flush()
+	printTable(out, rows, 2)
 }
 
 func printItemsTable(out io.Writer, items []wire.ProjectItem) {
@@ -83,23 +142,21 @@ func printItemsTable(out io.Writer, items []wire.ProjectItem) {
 		_, _ = fmt.Fprintln(out, "No items.")
 		return
 	}
-	tw := newTable(out)
-	_, _ = fmt.Fprintln(tw, "STATUS\tTITLE\tID")
+	rows := [][]string{{"STATUS", "TITLE", "ID"}}
 	for _, it := range items {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", it.Status, it.Title, handle(it.Number, it.ID))
+		rows = append(rows, []string{it.Status, it.Title, handle(it.Number, it.ID)})
 	}
-	_ = tw.Flush()
+	printTable(out, rows, 1)
 }
 
 // printQueueTable is the focus project's queue. Every row is open and in the one
 // project named above it, so neither a status nor a project column is printed.
 func printQueueTable(out io.Writer, items []wire.ProjectItem) {
-	tw := newTable(out)
-	_, _ = fmt.Fprintln(tw, "TITLE\tID")
+	rows := [][]string{{"TITLE", "ID"}}
 	for _, it := range items {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\n", it.Title, handle(it.Number, it.ID))
+		rows = append(rows, []string{it.Title, handle(it.Number, it.ID)})
 	}
-	_ = tw.Flush()
+	printTable(out, rows, 0)
 }
 
 func printItemDetail(out io.Writer, d wire.ProjectItemDetail, tasks []wire.ProjectItemTask, blockers []wire.ProjectItem) {
@@ -145,12 +202,11 @@ func printTasksTable(out io.Writer, tasks []wire.ProjectItemTask) {
 		_, _ = fmt.Fprintln(out, "No tasks.")
 		return
 	}
-	tw := newTable(out)
-	_, _ = fmt.Fprintln(tw, "  #\tSTATUS\tTITLE\tID")
+	rows := [][]string{{"  #", "STATUS", "TITLE", "ID"}}
 	for _, t := range tasks {
-		_, _ = fmt.Fprintf(tw, "  %d\t%s\t%s\t%s\n", t.Position, taskState(t), t.Title, t.ID)
+		rows = append(rows, []string{"  " + strconv.Itoa(t.Position), taskState(t), t.Title, t.ID})
 	}
-	_ = tw.Flush()
+	printTable(out, rows, 2)
 }
 
 // taskState is the item vocabulary minus archived, which a task cannot be.
