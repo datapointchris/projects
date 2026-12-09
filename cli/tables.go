@@ -241,6 +241,15 @@ func handle(number *int, id string) string {
 	return id
 }
 
+// itemReference is what a printed command names an item by: its number, or its
+// whole id where it has none, because the tail handle shows resolves to nothing.
+func itemReference(number *int, id string) string {
+	if number != nil {
+		return strconv.Itoa(*number)
+	}
+	return id
+}
+
 // closedSuffix dates a terminal status, and is empty for a project with no close.
 func closedSuffix(p wire.Project) string {
 	if p.ClosedAt == nil {

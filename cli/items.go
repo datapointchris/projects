@@ -13,6 +13,7 @@ import (
 
 	"github.com/datapointchris/projects/api/wire"
 	"github.com/datapointchris/projects/apiclient"
+	"github.com/datapointchris/projects/model"
 )
 
 // itemHints and the lists built on it name the commands that find a valid
@@ -337,7 +338,8 @@ func newItemsEditCommand() *cobra.Command {
 			if err := validateRepoFlag(cmd, source, repo); err != nil {
 				return err
 			}
-			return updateItem(cmd, source, args[0], edit, asJSON, "Updated")
+			_, err = updateItem(cmd, source, args[0], edit, asJSON, "Updated")
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&title, "title", "", "New item title")
@@ -378,23 +380,48 @@ func runItemUpdate(cmd *cobra.Command, ref string, edit apiclient.ItemChanges, a
 		return err
 	}
 	defer func() { _ = source.Close() }()
-	return updateItem(cmd, source, ref, edit, asJSON, done)
+	item, err := updateItem(cmd, source, ref, edit, asJSON, done)
+	if err != nil || edit.Archived == nil || !*edit.Archived {
+		return err
+	}
+	noteDependentsLeftBlocked(cmd, source, item)
+	return nil
 }
 
-func updateItem(cmd *cobra.Command, source *dataSource, ref string, edit apiclient.ItemChanges, asJSON bool, done string) error {
+func updateItem(cmd *cobra.Command, source *dataSource, ref string, edit apiclient.ItemChanges, asJSON bool, done string) (wire.ProjectItem, error) {
 	item, err := source.client.UpdateItem(cmd.Context(), ref, edit)
 	if err != nil {
 		if refusedForOpenTasks(err, edit) {
-			return fmt.Errorf("%w\nComplete a task: projects items tasks complete %s <task>\nList the item's tasks: projects items tasks list %s",
+			return item, fmt.Errorf("%w\nComplete a task: projects items tasks complete %s <task>\nList the item's tasks: projects items tasks list %s",
 				source.explain(err), ref, ref)
 		}
-		return source.explain(err)
+		return item, source.explain(err)
 	}
 	if asJSON {
-		return encodeJSON(cmd.OutOrStdout(), item)
+		return item, encodeJSON(cmd.OutOrStdout(), item)
 	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s item %q → %s (%s)\n", done, item.Title, item.Status, handle(item.Number, item.ID))
-	return nil
+	return item, nil
+}
+
+// noteDependentsLeftBlocked names each open item that depends on one just
+// archived, with the command that frees it. An archived item is not completed,
+// so everything waiting on it stays blocked. The archive has already landed, so
+// a failed read is reported beside it rather than as the command's failure.
+func noteDependentsLeftBlocked(cmd *cobra.Command, source *dataSource, archived wire.ProjectItem) {
+	open, err := source.client.ListItems(cmd.Context(), apiclient.ItemQuery{Status: model.ItemStatusOpen})
+	if err != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Archived, but the items depending on it were not read: %v\n", source.explain(err))
+		return
+	}
+	archivedRef := itemReference(archived.Number, archived.ID)
+	for _, item := range open {
+		if !slices.Contains(item.DependencyIDs, archived.ID) {
+			continue
+		}
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%q (%s) still depends on it: projects items dependencies remove %s --depends-on %s\n",
+			item.Title, handle(item.Number, item.ID), itemReference(item.Number, item.ID), archivedRef)
+	}
 }
 
 // refusedForOpenTasks is the API refusing to complete an item, which it answers
