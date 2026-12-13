@@ -377,13 +377,115 @@ func setProjectStatusCmd(b backend.Backend, id, status string, reason *string) t
 	}
 }
 
-// filingsOf is every item's projects, by ID and name, in two reads. A row names the other
-// projects its item is filed in, and a blocker the project it sits in.
-func filingsOf(b backend.Backend) (map[string][]filing, error) {
+// storeContents is every item, archived ones included, with every membership and every
+// dependency edge, read once. The item pane builds each project's list and each row's
+// blockers from it, so a list costs the same reads however many projects and blocked
+// rows it holds.
+type storeContents struct {
+	items        map[string]model.ProjectItem
+	memberships  []model.Membership
+	dependencies []model.Dependency
+}
+
+func readStoreContents(b backend.Backend) (storeContents, error) {
+	items, err := b.ListAllItemsIncludingArchived()
+	if err != nil {
+		return storeContents{}, err
+	}
 	memberships, err := b.ListMemberships()
 	if err != nil {
-		return nil, err
+		return storeContents{}, err
 	}
+	dependencies, err := b.ListDependencies()
+	if err != nil {
+		return storeContents{}, err
+	}
+	byID := make(map[string]model.ProjectItem, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	return storeContents{items: byID, memberships: memberships, dependencies: dependencies}, nil
+}
+
+// itemsByProject is each project's items as ListItemsByProject answers them, in membership
+// position, then creation, then ID order, each counting the projects it is filed in. With
+// archived set, each list ends with its project's archived items, as ListArchived orders them.
+func (c storeContents) itemsByProject(archived bool) map[string][]model.ProjectItemInProject {
+	projectCount := make(map[string]int)
+	for _, ms := range c.memberships {
+		projectCount[ms.ItemID]++
+	}
+	open := make(map[string][]model.ProjectItemInProject)
+	shelved := make(map[string][]model.ProjectItemInProject)
+	for _, ms := range c.memberships {
+		item, ok := c.items[ms.ItemID]
+		if !ok {
+			continue
+		}
+		held := model.ProjectItemInProject{ProjectItem: item, Position: ms.Position, ProjectCount: projectCount[item.ID]}
+		if item.Archived {
+			shelved[ms.ProjectID] = append(shelved[ms.ProjectID], held)
+		} else {
+			open[ms.ProjectID] = append(open[ms.ProjectID], held)
+		}
+	}
+	inProjectOrder := func(a, b model.ProjectItemInProject) int {
+		return cmp.Or(cmp.Compare(a.Position, b.Position), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+	}
+	for id, items := range open {
+		slices.SortFunc(items, inProjectOrder)
+		open[id] = items
+	}
+	if archived {
+		for id, items := range shelved {
+			slices.SortFunc(items, inProjectOrder)
+			model.SortArchivedForBoard(items)
+			open[id] = append(open[id], items...)
+		}
+	}
+	return open
+}
+
+// blockersOf is what each listed item waits on, as GetBlockers answers it: its incomplete
+// dependencies, archived ones included, in number order.
+func (c storeContents) blockersOf(items []model.ProjectItemInProject, blocked map[string]bool) map[string][]model.ProjectItem {
+	dependsOn := make(map[string][]string)
+	for _, edge := range c.dependencies {
+		dependsOn[edge.ItemID] = append(dependsOn[edge.ItemID], edge.DependsOnID)
+	}
+	blockers := make(map[string][]model.ProjectItem)
+	for _, item := range items {
+		if !blocked[item.ID] {
+			continue
+		}
+		var waits []model.ProjectItem
+		for _, id := range dependsOn[item.ID] {
+			if dependency, ok := c.items[id]; ok && !dependency.Completed {
+				waits = append(waits, dependency)
+			}
+		}
+		slices.SortStableFunc(waits, byNumber)
+		blockers[item.ID] = waits
+	}
+	return blockers
+}
+
+// byNumber orders items by number, with an unnumbered item last.
+func byNumber(a, b model.ProjectItem) int {
+	switch {
+	case a.Number == nil && b.Number == nil:
+		return 0
+	case a.Number == nil:
+		return 1
+	case b.Number == nil:
+		return -1
+	}
+	return cmp.Compare(*a.Number, *b.Number)
+}
+
+// filingsOf is every item's projects, by ID and name. A row names the other projects its
+// item is filed in, and a blocker the project it sits in.
+func filingsOf(b backend.Backend, memberships []model.Membership) (map[string][]filing, error) {
 	projects, err := b.ListProjectsByStatus(model.StatusAll)
 	if err != nil {
 		return nil, err
@@ -401,7 +503,7 @@ func filingsOf(b backend.Backend) (map[string][]filing, error) {
 
 // listContext is what every listed item draws beside its own fields: whether it is blocked
 // and by what, where it is filed, and its tasks.
-func listContext(b backend.Backend, items []model.ProjectItemInProject) (itemsMsg, error) {
+func listContext(b backend.Backend, contents storeContents, items []model.ProjectItemInProject) (itemsMsg, error) {
 	blockedItems, err := b.ListBlocked()
 	if err != nil {
 		return itemsMsg{}, err
@@ -410,17 +512,8 @@ func listContext(b backend.Backend, items []model.ProjectItemInProject) (itemsMs
 	for _, bi := range blockedItems {
 		blockedSet[bi.ID] = true
 	}
-	blockers := make(map[string][]model.ProjectItem)
-	for _, item := range items {
-		if blockedSet[item.ID] {
-			bs, err := b.GetBlockers(item.ID)
-			if err != nil {
-				return itemsMsg{}, err
-			}
-			blockers[item.ID] = bs
-		}
-	}
-	filings, err := filingsOf(b)
+	blockers := contents.blockersOf(items, blockedSet)
+	filings, err := filingsOf(b, contents.memberships)
 	if err != nil {
 		return itemsMsg{}, err
 	}
@@ -447,7 +540,11 @@ func fetchItemsCmd(b backend.Backend, projectID string, filter filterMode) tea.C
 			}
 			items = append(items, archived...)
 		}
-		msg, err := listContext(b, items)
+		contents, err := readStoreContents(b)
+		if err != nil {
+			return errMsg{err}
+		}
+		msg, err := listContext(b, contents, items)
 		if err != nil {
 			return errMsg{err}
 		}
@@ -496,26 +593,20 @@ func taskSummary(b backend.Backend, items []model.ProjectItemInProject) (
 
 func fetchAllItemsCmd(b backend.Backend, projects []model.ProjectWithItemCount, filter filterMode) tea.Cmd {
 	return func() tea.Msg {
+		contents, err := readStoreContents(b)
+		if err != nil {
+			return errMsg{err}
+		}
+		byProject := contents.itemsByProject(filter == filterAll)
 		var groups []allItemGroup
 		var allItems []model.ProjectItemInProject
 		for _, p := range projects {
-			items, err := b.ListItemsByProject(p.ID)
-			if err != nil {
-				return errMsg{err}
-			}
-			if filter == filterAll {
-				archived, err := b.ListArchived(p.ID)
-				if err != nil {
-					return errMsg{err}
-				}
-				items = append(items, archived...)
-			}
-			if len(items) > 0 {
+			if items := byProject[p.ID]; len(items) > 0 {
 				groups = append(groups, allItemGroup{projectName: p.Name, projectID: p.ID, startIndex: len(allItems)})
 				allItems = append(allItems, items...)
 			}
 		}
-		msg, err := listContext(b, allItems)
+		msg, err := listContext(b, contents, allItems)
 		if err != nil {
 			return errMsg{err}
 		}
