@@ -21,8 +21,11 @@ LABEL org.opencontainers.image.source="https://github.com/datapointchris/project
       org.opencontainers.image.description="The projects API: projects, items, dependencies and tasks over HTTP on Postgres" \
       org.opencontainers.image.licenses="MIT"
 
+# The base tag trails Alpine's security fixes until it is rebuilt, so the
+# upgrade takes each fix published by build time.
 # The identity provider is reached over TLS, and log timestamps name a zone.
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk upgrade --no-cache \
+ && apk add --no-cache ca-certificates tzdata
 
 # Owned by root, so the process cannot rewrite its own code, and the root filesystem can mount read-only.
 COPY --from=builder /projects-api /usr/local/bin/projects-api
