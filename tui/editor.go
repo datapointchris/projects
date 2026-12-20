@@ -76,7 +76,7 @@ func projectDescriptionFileName(p model.Project) string {
 	if slug := slugify(p.Name); slug != "" {
 		return slug + ".md"
 	}
-	return "project-" + shortID(p.ID) + ".md"
+	return "project-" + model.ShortID(p.ID) + ".md"
 }
 
 // openInEditor hands the terminal to the editor on a temporary file holding

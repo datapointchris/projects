@@ -135,7 +135,7 @@ func (m *App) itemDocument(msg itemDetailMsg) gotermboard.Document {
 func (m *App) projectDocument(p model.ProjectWithItemCount) gotermboard.Document {
 	return func(width int) []gotermboard.Line {
 		d := &documentLines{width: width}
-		d.add(dimCode, fmt.Sprintf("Project %s · %s", shortID(p.ID), p.Status))
+		d.add(dimCode, fmt.Sprintf("Project %s · %s", model.ShortID(p.ID), p.Status))
 		d.add(dimCode, fmt.Sprintf("○%d open · ✓%d done", p.OpenCount, p.CompletedCount))
 		d.add(dimCode, "Created: "+p.CreatedAt.Format("Jan 2, 2006"))
 		if p.Status != model.StatusActive {

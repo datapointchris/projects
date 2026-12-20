@@ -132,7 +132,7 @@ func printProjectItemsTable(out io.Writer, items []wire.ProjectItemInProject) {
 	}
 	rows := [][]string{{"  #", "STATUS", "TITLE", "ID"}}
 	for _, it := range items {
-		rows = append(rows, []string{"  " + strconv.Itoa(it.Position), it.Status, it.Title, handle(it.Number, it.ID)})
+		rows = append(rows, []string{"  " + strconv.Itoa(it.Position), it.Status, it.Title, model.ItemHandle(it.Number, it.ID)})
 	}
 	printTable(out, rows, 2)
 }
@@ -144,7 +144,7 @@ func printItemsTable(out io.Writer, items []wire.ProjectItem) {
 	}
 	rows := [][]string{{"STATUS", "TITLE", "ID"}}
 	for _, it := range items {
-		rows = append(rows, []string{it.Status, it.Title, handle(it.Number, it.ID)})
+		rows = append(rows, []string{it.Status, it.Title, model.ItemHandle(it.Number, it.ID)})
 	}
 	printTable(out, rows, 1)
 }
@@ -154,14 +154,14 @@ func printItemsTable(out io.Writer, items []wire.ProjectItem) {
 func printQueueTable(out io.Writer, items []wire.ProjectItem) {
 	rows := [][]string{{"TITLE", "ID"}}
 	for _, it := range items {
-		rows = append(rows, []string{it.Title, handle(it.Number, it.ID)})
+		rows = append(rows, []string{it.Title, model.ItemHandle(it.Number, it.ID)})
 	}
 	printTable(out, rows, 0)
 }
 
 func printItemDetail(out io.Writer, d wire.ProjectItemDetail, tasks []wire.ProjectItemTask, blockers []wire.ProjectItem) {
 	_, _ = fmt.Fprintf(out, "%s\n", d.Title)
-	_, _ = fmt.Fprintf(out, "  id:       %s\n", handle(d.Number, d.ID))
+	_, _ = fmt.Fprintf(out, "  id:       %s\n", model.ItemHandle(d.Number, d.ID))
 	_, _ = fmt.Fprintf(out, "  status:   %s\n", d.Status)
 	if r := text(d.Repo); r != "" {
 		_, _ = fmt.Fprintf(out, "  repo:     %s\n", r)
@@ -178,7 +178,7 @@ func printItemDetail(out io.Writer, d wire.ProjectItemDetail, tasks []wire.Proje
 	if len(d.DependsOn) > 0 {
 		_, _ = fmt.Fprintf(out, "\nDepends on (%d):\n", len(d.DependsOn))
 		for _, dependency := range d.DependsOn {
-			_, _ = fmt.Fprintf(out, "  %s %s %s\n", statusMark(dependency.Status), handle(dependency.Number, dependency.ID), dependency.Title)
+			_, _ = fmt.Fprintf(out, "  %s %s %s\n", statusMark(dependency.Status), model.ItemHandle(dependency.Number, dependency.ID), dependency.Title)
 		}
 	}
 
@@ -192,7 +192,7 @@ func printItemDetail(out io.Writer, d wire.ProjectItemDetail, tasks []wire.Proje
 	if len(blockers) > 0 {
 		_, _ = fmt.Fprintf(out, "\nBlocked by (%d):\n", len(blockers))
 		for _, b := range blockers {
-			_, _ = fmt.Fprintf(out, "  %s %s\n", handle(b.Number, b.ID), b.Title)
+			_, _ = fmt.Fprintf(out, "  %s %s\n", model.ItemHandle(b.Number, b.ID), b.Title)
 		}
 	}
 }
@@ -228,26 +228,6 @@ func statusMark(status string) string {
 	default:
 		return "○"
 	}
-}
-
-// handle is an item's number, or the tail of its id where it has none.
-func handle(number *int, id string) string {
-	if number != nil {
-		return strconv.Itoa(*number)
-	}
-	if len(id) > 8 {
-		return id[len(id)-8:]
-	}
-	return id
-}
-
-// itemReference is what a printed command names an item by: its number, or its
-// whole id where it has none, because the tail handle shows resolves to nothing.
-func itemReference(number *int, id string) string {
-	if number != nil {
-		return strconv.Itoa(*number)
-	}
-	return id
 }
 
 // closedSuffix dates a terminal status, and is empty for a project with no close.

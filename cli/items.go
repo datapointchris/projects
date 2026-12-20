@@ -400,7 +400,7 @@ func updateItem(cmd *cobra.Command, source *dataSource, ref string, edit apiclie
 	if asJSON {
 		return item, encodeJSON(cmd.OutOrStdout(), item)
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s item %q → %s (%s)\n", done, item.Title, item.Status, handle(item.Number, item.ID))
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s item %q → %s (%s)\n", done, item.Title, item.Status, model.ItemHandle(item.Number, item.ID))
 	return item, nil
 }
 
@@ -414,13 +414,13 @@ func noteDependentsLeftBlocked(cmd *cobra.Command, source *dataSource, archived 
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Archived, but the items depending on it were not read: %v\n", source.explain(err))
 		return
 	}
-	archivedRef := itemReference(archived.Number, archived.ID)
+	archivedRef := model.ItemReference(archived.Number, archived.ID)
 	for _, item := range open {
 		if !slices.Contains(item.DependencyIDs, archived.ID) {
 			continue
 		}
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%q (%s) still depends on it: projects items dependencies remove %s --depends-on %s\n",
-			item.Title, handle(item.Number, item.ID), itemReference(item.Number, item.ID), archivedRef)
+			item.Title, model.ItemHandle(item.Number, item.ID), model.ItemReference(item.Number, item.ID), archivedRef)
 	}
 }
 
@@ -463,7 +463,7 @@ func newItemsDeleteCommand() *cobra.Command {
 			if err := source.client.DeleteItem(cmd.Context(), item.ID); err != nil {
 				return source.explain(err)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted item %q (%s)\n", item.Title, handle(item.Number, item.ID))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted item %q (%s)\n", item.Title, model.ItemHandle(item.Number, item.ID))
 			return nil
 		},
 	}
@@ -501,7 +501,7 @@ func newItemsReorderCommand() *cobra.Command {
 			if asJSON {
 				return encodeJSON(cmd.OutOrStdout(), item)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Moved item %q to position %d (%s)\n", item.Title, item.Position, handle(item.Number, item.ID))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Moved item %q to position %d (%s)\n", item.Title, item.Position, model.ItemHandle(item.Number, item.ID))
 			return nil
 		},
 	}

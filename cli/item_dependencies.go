@@ -183,7 +183,7 @@ func newDependenciesTreeCommand() *cobra.Command {
 				}
 				members := tree.ComponentOf(item.ID)
 				if members == nil {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Item %s has no dependencies either way.\n", handle(item.Number, item.ID))
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Item %s has no dependencies either way.\n", model.ItemHandle(item.Number, item.ID))
 					members = []string{item.ID}
 				}
 				drawings = []drawing{{roots: []string{item.ID}, members: members}}
@@ -285,7 +285,7 @@ func treeLine(row graph.Row, byID map[string]wire.ProjectItem) string {
 	b.WriteString(graph.Prefix(row))
 	b.WriteString(statusMark(item.Status))
 	b.WriteString(" ")
-	b.WriteString(handle(item.Number, item.ID))
+	b.WriteString(model.ItemHandle(item.Number, item.ID))
 	b.WriteString(" ")
 	b.WriteString(item.Title)
 	if tag := crossProjectTag(item, byID[row.Parent], row.Parent != ""); tag != "" {

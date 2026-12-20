@@ -159,13 +159,10 @@ func parseItemNumber(ref string) (int, bool) {
 	return number, err == nil
 }
 
-// itemHandle is what a refusal calls an item: its number, or its id where it
-// has none.
+// itemHandle is what a refusal calls an item, model.ItemReference, so the name
+// it prints is one a person can type back.
 func itemHandle(item model.ProjectItem) string {
-	if item.Number != nil {
-		return strconv.Itoa(*item.Number)
-	}
-	return item.ID
+	return model.ItemReference(item.Number, item.ID)
 }
 
 // quoteName writes a name in a sentence: single-quoted, or double-quoted where it

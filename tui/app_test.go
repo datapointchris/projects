@@ -315,8 +315,8 @@ func TestItemRowShowsTheNumber(t *testing.T) {
 		if !strings.Contains(view, strconv.Itoa(*item.Number)) {
 			t.Errorf("view is missing the handle %d for %q", *item.Number, item.Title)
 		}
-		if strings.Contains(view, shortID(item.ID)) {
-			t.Errorf("view still shows the UUID tail %s for %q", shortID(item.ID), item.Title)
+		if strings.Contains(view, model.ShortID(item.ID)) {
+			t.Errorf("view still shows the UUID tail %s for %q", model.ShortID(item.ID), item.Title)
 		}
 	}
 }

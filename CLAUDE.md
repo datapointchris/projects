@@ -220,8 +220,9 @@ and stops there.
 
 `service.CreateItem` numbers each item as it is created, from the store's `NextItemNumber`: the
 `item_numbers` sequence on Postgres, and `max+1` on SQLite. An item with no number, which only a
-database from before numbers or from the synced copy holds, shows its UUID tail (`itemHandle` in
-`tui/app.go`).
+database from before numbers or from the synced copy holds, shows its UUID tail. `model.ItemHandle`
+decides that for the CLI, the board and the undo log alike, and `model.ItemReference` names the whole
+id where a printed command or a refusal must resolve.
 
 ## A project name is bounded work, never a repo
 

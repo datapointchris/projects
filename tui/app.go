@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -293,25 +292,9 @@ func (m *App) flash(msg string) tea.Cmd {
 	})
 }
 
-// itemHandle names an item the way it is typed on the command line: its number,
-// or the UUID tail for an item that has none, which a database once kept as a
-// copy of an API may still hold.
+// itemHandle is model.ItemHandle for the item a row holds.
 func itemHandle(item model.ProjectItem) string {
-	if item.Number != nil {
-		return strconv.Itoa(*item.Number)
-	}
-	return shortID(item.ID)
-}
-
-// shortID returns the last 8 characters of a UUID for display. Projects and
-// tasks have no number of their own, so it is still their handle. UUIDv7
-// front-loads the 48-bit millisecond timestamp, so any prefix is identical for
-// everything created in the same ~65s window. The entropy is in the tail.
-func shortID(id string) string {
-	if len(id) >= 8 {
-		return id[len(id)-8:]
-	}
-	return id
+	return model.ItemHandle(item.Number, item.ID)
 }
 
 func truncate(s string, maxWidth int) string {

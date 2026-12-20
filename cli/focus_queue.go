@@ -103,7 +103,7 @@ func newProjectsNextCommand() *cobra.Command {
 				printItemsTable(out, focus.Blocked)
 				first := focus.Blocked[0]
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\nSee what the first one waits on: projects items blockers %s\n",
-					itemReference(first.Number, first.ID))
+					model.ItemReference(first.Number, first.ID))
 				return nil
 			}
 			// A zero cap prints nothing, the way `head -n 0` does.

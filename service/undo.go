@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/datapointchris/projects/model"
 	"github.com/datapointchris/projects/store"
@@ -269,22 +268,11 @@ func undoProject(ctx context.Context, tx store.Operations, entry model.UndoEntry
 // of entry, because projects and tasks have no number of their own.
 func undoEntityHandle(ctx context.Context, tx store.Operations, entry model.UndoEntry) string {
 	if entry.EntityType == model.UndoEntityItem {
-		if item, err := tx.GetItem(ctx, entry.EntityID); err == nil && item.Number != nil {
-			return strconv.Itoa(*item.Number)
+		if item, err := tx.GetItem(ctx, entry.EntityID); err == nil {
+			return model.ItemHandle(item.Number, item.ID)
 		}
 	}
-	return shortEntityID(entry.EntityID)
-}
-
-// shortEntityID is the display handle for an id with no number.
-//
-// UUIDv7 front-loads the millisecond timestamp, so a prefix is identical for
-// everything created in the same ~65s window. The entropy is in the tail.
-func shortEntityID(id string) string {
-	if len(id) >= 8 {
-		return id[len(id)-8:]
-	}
-	return id
+	return model.ShortID(entry.EntityID)
 }
 
 // CanUndo reports whether the context's writer has a write left to undo.

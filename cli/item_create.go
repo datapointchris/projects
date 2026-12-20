@@ -96,7 +96,7 @@ func newItemsCreateCommand() *cobra.Command {
 			if asJSON {
 				return encodeJSON(cmd.OutOrStdout(), item)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created item %q (%s)\n", item.Title, handle(item.Number, item.ID))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created item %q (%s)\n", item.Title, model.ItemHandle(item.Number, item.ID))
 			return nil
 		},
 	}
