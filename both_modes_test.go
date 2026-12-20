@@ -61,8 +61,14 @@ func TestTheCommandsAnswerTheSameInBothModes(t *testing.T) {
 			for _, view := range tui.ViewNames() {
 				matchesSchema(t, "board-snapshot", run(0, "tui", "--json", "--view", view))
 			}
-			if mode == "api" {
-				matchesSchema(t, "auth-status", run(0, "auth", "status", "--json"))
+			answered := run(0, "auth", "status", "--json")
+			matchesSchema(t, "auth-status", answered)
+			var status struct{ Database *string }
+			if err := json.Unmarshal(answered, &status); err != nil {
+				t.Fatal(err)
+			}
+			if (status.Database != nil) != (mode == "database") {
+				t.Errorf("auth status in %s mode answered database %v", mode, status.Database)
 			}
 
 			var shown struct{ Items []struct{ Title string } }

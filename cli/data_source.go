@@ -97,16 +97,22 @@ func decideMode(cmd *cobra.Command) (*config.Config, goclilogin.Deployment, runM
 	}
 	warnOfRetiredSyncSection(cmd, cfg)
 	deployment, loadErr := loadDeployment(cmd.Context(), apiOverride)
-	mode := databaseMode
-	if deployment.API.Value != "" {
-		mode = apiMode
-	}
+	mode := modeOf(deployment)
 	// With no api, the deployment's only error worth stopping for is a file it
 	// could not read: a broken api line must not fall back to the database.
 	if loadErr != nil && (mode == apiMode || !errors.Is(loadErr, goclilogin.ErrNotConfigured)) {
 		return nil, deployment, mode, loadErr
 	}
 	return cfg, deployment, mode, nil
+}
+
+// modeOf is the store a deployment sends a run to: the API its api names, or
+// this machine's database when it names none.
+func modeOf(d goclilogin.Deployment) runMode {
+	if d.API.Value != "" {
+		return apiMode
+	}
+	return databaseMode
 }
 
 // warnOfRetiredSyncSection names a [sync] section the run ignores. It warns rather

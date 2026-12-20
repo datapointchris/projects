@@ -18,7 +18,8 @@
     "expired",
     "session",
     "backend",
-    "keyring_note"
+    "keyring_note",
+    "database"
   ],
   "properties": {
     "schema_version": {
@@ -58,6 +59,10 @@
     "keyring_note": {
       "type": ["string", "null"],
       "description": "The keyring's own failure, where it is why no token was found."
+    },
+    "database": {
+      "type": ["string", "null"],
+      "description": "The database every command opens where the config file sets no api, so no login is needed. Null in API mode."
     }
   }
 }

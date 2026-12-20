@@ -12,6 +12,8 @@ import (
 	"github.com/datapointchris/goclilogin"
 	"github.com/spf13/cobra"
 	"golang.org/x/oauth2"
+
+	"github.com/datapointchris/projects/config"
 )
 
 // loginTimeout is a backstop. The device code carries its own expiry, and the
@@ -230,6 +232,9 @@ type authStatus struct {
 	Backend *goclilogin.Backend `json:"backend"`
 	// KeyringNote is the keyring's own failure, where it is why no token was found.
 	KeyringNote *string `json:"keyring_note"`
+	// Database is the database every command opens where the config file names
+	// no api, and null in API mode.
+	Database *string `json:"database"`
 }
 
 func (r authStatus) session() goclilogin.SessionState {
@@ -247,8 +252,10 @@ func newAuthStatusCommand() *cobra.Command {
 		Use:   "status",
 		Short: "Show where projects is pointed and whether it is logged in",
 		Long: "Shows the api, issuer and client_id API mode uses, where each came from, the\n" +
-			"config file's path, and whether a token is stored for the client. Exits 1 when\n" +
-			"the file lacks a value, no token is stored, or the provider rejected the session.",
+			"config file's path, and whether a token is stored for the client. With no api in\n" +
+			"the file, shows the database every command opens instead, and exits 0. Exits 1\n" +
+			"when the file sets api and lacks another value, no token is stored, or the\n" +
+			"provider rejected the session.",
 		Example: "  projects auth status\n  projects auth status --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -264,6 +271,22 @@ func newAuthStatusCommand() *cobra.Command {
 				API:           deployment.API.Value,
 				ClientID:      deployment.ClientID.Value,
 				Issuer:        deployment.Issuer.Value,
+			}
+			// With no api, every command opens this machine's database, as
+			// decideMode does, and nothing needs a login.
+			if modeOf(deployment) == databaseMode {
+				cfg, err := config.Load()
+				if err != nil {
+					return err
+				}
+				database := homeAsTilde(cfg.Local.DBPath)
+				report.Database = &database
+				if asJSON {
+					return encodeJSON(cmd.OutOrStdout(), report)
+				}
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "database  %s (no api in config; no login needed)\n", database)
+				goclilogin.WriteDeployment(cmd.OutOrStdout(), deployment)
+				return nil
 			}
 			switch {
 			case deployment.HandsTokens():
