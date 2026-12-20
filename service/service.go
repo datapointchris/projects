@@ -388,19 +388,20 @@ func (s *Service) DeleteProject(ref string) error {
 			return fmt.Errorf("listing the project's items: %w", err)
 		}
 		var orphanIDs []string
-		incomplete := 0
+		var unfinished []string
 		for _, item := range held {
 			if item.ProjectCount != 1 {
 				continue
 			}
 			orphanIDs = append(orphanIDs, item.ID)
 			if !item.Completed {
-				incomplete++
+				unfinished = append(unfinished, unfinishedOrphan(item.ProjectItem))
 			}
 		}
-		if incomplete > 0 {
+		if len(unfinished) > 0 {
 			return refuse(model.ErrIncompleteOrphans,
-				"Cannot delete project: %d incomplete item(s) belong only to this project. Complete, move, or delete them first.", incomplete)
+				"Cannot delete project %s: %d unfinished item(s) are in no other project: %s. Complete, delete, or add each to another project first.",
+				quoteName(project.Name), len(unfinished), strings.Join(unfinished, ", "))
 		}
 
 		snapshot, err := captureProject(ctx, tx, project.ID, orphanIDs)
@@ -417,6 +418,16 @@ func (s *Service) DeleteProject(ref string) error {
 		}
 		return logUndo(ctx, tx, model.UndoActionDelete, model.UndoEntityProject, project.ID, snapshot)
 	})
+}
+
+// unfinishedOrphan names an item that refuses its project's delete. An archived
+// item is not completed, and every default view hides it, so it is marked.
+func unfinishedOrphan(item model.ProjectItem) string {
+	named := fmt.Sprintf("item %s %s", itemHandle(item), quoteName(item.Title))
+	if item.Archived {
+		named += " (archived)"
+	}
+	return named
 }
 
 func (s *Service) ReorderProject(ref string, newPosition int) error {

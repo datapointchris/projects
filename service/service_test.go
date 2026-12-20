@@ -526,6 +526,19 @@ func TestDeleteProject(t *testing.T) {
 	b := newTestBackend(t)
 
 	p := mustCreateProject(t, b, "doomed")
+	// An archived item is not finished, so it refuses the delete though every
+	// default view hides it.
+	shelved := mustCreateItem(t, b, model.CreateProjectItem{Title: "shelved", ProjectIDs: []string{p.ID}})
+	archived := true
+	if _, err := b.UpdateItem(shelved.ID, model.UpdateProjectItem{Archived: &archived}); err != nil {
+		t.Fatalf("archiving: %v", err)
+	}
+	if err := b.DeleteProject(p.ID); !errors.Is(err, model.ErrIncompleteOrphans) {
+		t.Fatalf("deleting with an archived item in no other project: err = %v, want ErrIncompleteOrphans", err)
+	}
+	if err := b.DeleteItem(shelved.ID); err != nil {
+		t.Fatalf("deleting item: %v", err)
+	}
 	if err := b.DeleteProject(p.ID); err != nil {
 		t.Fatalf("deleting project: %v", err)
 	}

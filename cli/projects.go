@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 
 	"github.com/datapointchris/goclikit"
@@ -354,8 +355,9 @@ func newProjectsDeleteCommand() *cobra.Command {
 		Use:   "delete <project>",
 		Short: "Delete a project",
 		Long: "Deletes a project for good. Completed items in no other project go with it.\n" +
-			"An open item that would be left in no project refuses the delete, so move it\n" +
-			"first. Asks to confirm unless --yes.",
+			"An unfinished item that would be left in no project refuses the delete, and an\n" +
+			"archived item counts as unfinished. The refusal names each one. Asks to confirm\n" +
+			"unless --yes.",
 		Example: "  projects delete \"Kitchen remodel\"\n  projects delete \"Kitchen remodel\" --yes",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -381,6 +383,10 @@ func newProjectsDeleteCommand() *cobra.Command {
 				}
 			}
 			if err := source.client.DeleteProject(cmd.Context(), project.ID); err != nil {
+				if refusedForUnfinishedItems(err) {
+					return fmt.Errorf("%w\nDelete an item: projects items delete <item>\nAdd it to another project: projects items memberships add <item> --project <project>",
+						source.explain(err))
+				}
 				return source.explain(err)
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted project %q (%s)\n", project.Name, project.ID)
@@ -389,6 +395,13 @@ func newProjectsDeleteCommand() *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip the confirmation prompt")
 	return cmd
+}
+
+// refusedForUnfinishedItems is the API refusing a project's delete, which it
+// answers with 409 only while an unfinished item would be left in no project.
+func refusedForUnfinishedItems(err error) bool {
+	var refused *apiclient.APIError
+	return errors.As(err, &refused) && refused.StatusCode == http.StatusConflict
 }
 
 // encodeJSON writes v as indented JSON, the shape every --json prints.
