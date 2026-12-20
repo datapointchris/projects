@@ -60,7 +60,7 @@ func newAPI(t *testing.T) api {
 		handler: requestlog.Middleware(log, protected),
 		person:  provider.Person(t, config.PersonPrefix+"test", "a-person"),
 		laptop:  provider.Person(t, config.PersonPrefix+"laptop", "a-person"),
-		service: provider.Sign(t, "at+jwt", map[string]any{"client_id": config.ServicePrefix + "reader", "scp": []string{"projects.items.read"}}),
+		service: provider.Sign(t, "at+jwt", map[string]any{"client_id": config.ServicePrefix + "reader", "scp": []string{routes.ItemsReadScope}}),
 	}
 }
 

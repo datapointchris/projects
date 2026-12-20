@@ -9,6 +9,7 @@ import (
 
 	"github.com/datapointchris/goclilogin"
 
+	"github.com/datapointchris/projects/api/routes"
 	"github.com/datapointchris/projects/config"
 )
 
@@ -18,11 +19,6 @@ const product = "projects"
 
 // keyringService namespaces this tool's entries in the OS keychain.
 const keyringService = product
-
-// itemsReadScope is what a service client asks for. The API's ServiceScopes
-// lists the routes it reaches, and an identity provider refuses the whole token
-// request when it names a scope the client does not hold.
-const itemsReadScope = "projects.items.read"
 
 // clientSecretEnv selects the client-credentials grant for the client the config
 // file names. It is read from the environment alone, so it is never written to
@@ -99,7 +95,9 @@ func isService() bool { return clientSecret() != "" }
 
 // serviceClient is the goclilogin view of a deployment for the client-credentials
 // grant. Nothing it obtains is stored, so it names no keyring or state
-// directory.
+// directory. It asks for the one scope the API's ServiceScopes grants, because
+// an identity provider refuses the whole token request when it names a scope
+// the client does not hold.
 func serviceClient(d goclilogin.Deployment) goclilogin.ServiceClient {
-	return goclilogin.ServiceClient{Issuer: d.Issuer.Value, ClientID: d.ClientID.Value, Scopes: []string{itemsReadScope}}
+	return goclilogin.ServiceClient{Issuer: d.Issuer.Value, ClientID: d.ClientID.Value, Scopes: []string{routes.ItemsReadScope}}
 }

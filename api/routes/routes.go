@@ -40,10 +40,13 @@ func WithRequestDeadline(next http.Handler) http.Handler {
 // PublicPaths answer with no credential, because a cluster's probes hold none.
 var PublicPaths = []string{"/health", "/ready"}
 
+// ItemsReadScope is the scope a service client asks for to read items.
+const ItemsReadScope = "projects.items.read"
+
 // ServiceScopes is which routes a service client's scope reaches, as registered
 // patterns. A person's client reaches every route, and a service reaches only these.
 var ServiceScopes = map[string][]string{
-	"projects.items.read": {
+	ItemsReadScope: {
 		"GET /api/v1/project-items",
 		"GET /api/v1/project-items/blocked",
 		"GET /api/v1/project-items/search",
