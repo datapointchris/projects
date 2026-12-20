@@ -7,7 +7,23 @@ import "github.com/datapointchris/projects/model"
 // leaves the project of the item waiting on it.
 type ItemNode struct {
 	Item     model.ProjectItem
-	Projects []string
+	Projects []ProjectRef
+}
+
+// ProjectRef is a project an item is filed under. Two ends share a project by
+// ID, because a closed project gives its name up to the next active one.
+type ProjectRef struct {
+	ID   string
+	Name string
+}
+
+// ProjectNames is each project's name, in the order the item is filed.
+func (n ItemNode) ProjectNames() []string {
+	names := make([]string, len(n.Projects))
+	for i, project := range n.Projects {
+		names[i] = project.Name
+	}
+	return names
 }
 
 // BuildItems assembles a tree and its lookup from bulk reads covering the whole
@@ -24,47 +40,47 @@ func BuildItems(
 	for _, d := range deps {
 		depsByItem[d.ItemID] = append(depsByItem[d.ItemID], d.DependsOnID)
 	}
-	namesByItem := make(map[string][]string, len(memberships))
+	projectsByItem := make(map[string][]ProjectRef, len(memberships))
 	for _, m := range memberships {
 		if name, ok := projectNames[m.ProjectID]; ok {
-			namesByItem[m.ItemID] = append(namesByItem[m.ItemID], name)
+			projectsByItem[m.ItemID] = append(projectsByItem[m.ItemID], ProjectRef{ID: m.ProjectID, Name: name})
 		}
 	}
 
 	nodes := make([]Node, 0, len(items))
 	lookup := make(map[string]ItemNode, len(items))
 	for _, item := range items {
-		nodes = append(nodes, Node{ID: item.ID, Order: itemOrder(item), Deps: depsByItem[item.ID]})
-		lookup[item.ID] = ItemNode{Item: item, Projects: namesByItem[item.ID]}
+		nodes = append(nodes, Node{ID: item.ID, Order: ItemOrder(item.Number), Deps: depsByItem[item.ID]})
+		lookup[item.ID] = ItemNode{Item: item, Projects: projectsByItem[item.ID]}
 	}
 	return BuildTree(nodes), lookup
 }
 
-// itemOrder sorts by the item number, the handle a reader recognizes. An item
+// ItemOrder sorts by the item number, the handle a reader recognizes. An item
 // created while the API was unreachable has none yet, and sorting those last
 // keeps them from jumping to the front of every drawing.
-func itemOrder(item model.ProjectItem) int {
-	if item.Number == nil {
+func ItemOrder(number *int) int {
+	if number == nil {
 		return 1 << 30
 	}
-	return *item.Number
+	return *number
 }
 
 // CrossProjectTag names where a dependency lands when it shares no project with
 // the item waiting on it. Those edges are the ones neither project's own list
 // can show. Empty at a root, and empty when the two ends share any project.
-func CrossProjectTag(child, parent ItemNode, hasParent bool) string {
-	if !hasParent || len(child.Projects) == 0 {
+func CrossProjectTag(child, parent []ProjectRef, hasParent bool) string {
+	if !hasParent || len(child) == 0 {
 		return ""
 	}
-	for _, name := range child.Projects {
-		for _, other := range parent.Projects {
-			if name == other {
+	for _, project := range child {
+		for _, other := range parent {
+			if project.ID == other.ID {
 				return ""
 			}
 		}
 	}
-	return child.Projects[0]
+	return child[0].Name
 }
 
 // HasOpenWork reports whether any member of a component is still open, which is

@@ -493,7 +493,7 @@ func (m *App) depTreeRow(row graph.Row, selected, markPinned bool, width int) st
 	room := max(width-lipgloss.Width(prefix)-lipgloss.Width(repeated)-2, 4)
 	title := truncate(node.Item.Title, room)
 	line := prefix + title
-	if tag := graph.CrossProjectTag(node, s.lookup[row.Parent], row.Parent != ""); tag != "" {
+	if tag := graph.CrossProjectTag(node.Projects, s.lookup[row.Parent].Projects, row.Parent != ""); tag != "" {
 		const brackets = len(" []")
 		const shortestTag = 4
 		if left := room - lipgloss.Width(title) - brackets; left >= shortestTag {

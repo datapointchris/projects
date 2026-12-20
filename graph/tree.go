@@ -31,8 +31,8 @@ type Row struct {
 const Unlimited = -1
 
 // Tree indexes dependency edges both ways and flattens them into drawable rows.
-// It is the shape the API server's own CLI draws for the same tree; the two are
-// kept identical so one dataset reads the same through either front door.
+// The board and `projects items dependencies tree` both draw from it, with the
+// order and tags in items.go, so one dataset reads the same through either.
 type Tree struct {
 	nodes map[string]Node
 	deps  map[string][]string

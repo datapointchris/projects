@@ -149,7 +149,7 @@ func boardShown(app *tui.App) tuiShown {
 			node := lookup[id]
 			return treeNode{
 				ID: node.Item.ID, Number: node.Item.Number, Title: node.Item.Title, Status: node.Item.Status(),
-				Repo: node.Item.Repo, Projects: append([]string{}, node.Projects...),
+				Repo: node.Item.Repo, Projects: node.ProjectNames(),
 			}
 		}, drawings, false, graph.Unlimited)
 		shown.Tree = &mapped

@@ -171,7 +171,7 @@ func newDependenciesTreeCommand() *cobra.Command {
 			nodes := make([]graph.Node, 0, len(items))
 			for _, it := range items {
 				byID[it.ID] = it
-				nodes = append(nodes, graph.Node{ID: it.ID, Order: treeOrder(it.Number), Deps: it.DependencyIDs})
+				nodes = append(nodes, graph.Node{ID: it.ID, Order: graph.ItemOrder(it.Number), Deps: it.DependencyIDs})
 			}
 			tree := graph.BuildTree(nodes)
 
@@ -212,14 +212,6 @@ func newDependenciesTreeCommand() *cobra.Command {
 	cmd.Flags().StringVar(&repo, "repo", "", "Only trees holding an item tagged with this repo (empty string for untagged work)")
 	cmd.Flags().StringVar(&itemStatus, "status", "", "Keep trees holding an item in this state: "+strings.Join(itemStatuses, ", ")+" (default open)")
 	return cmd
-}
-
-// treeOrder sorts siblings by number, with an unnumbered item last.
-func treeOrder(number *int) int {
-	if number == nil {
-		return 1 << 30
-	}
-	return *number
 }
 
 // findItem finds the item a reference names among those already read, by number
@@ -288,7 +280,7 @@ func treeLine(row graph.Row, byID map[string]wire.ProjectItem) string {
 	b.WriteString(model.ItemHandle(item.Number, item.ID))
 	b.WriteString(" ")
 	b.WriteString(item.Title)
-	if tag := crossProjectTag(item, byID[row.Parent], row.Parent != ""); tag != "" {
+	if tag := graph.CrossProjectTag(projectRefs(item), projectRefs(byID[row.Parent]), row.Parent != ""); tag != "" {
 		b.WriteString(" [" + tag + "]")
 	}
 	if row.Repeated {
@@ -297,20 +289,13 @@ func treeLine(row graph.Row, byID map[string]wire.ProjectItem) string {
 	return b.String()
 }
 
-// crossProjectTag names the project a dependency is in when it shares none with
-// the item waiting on it, the edge neither project's own list can show.
-func crossProjectTag(item, parent wire.ProjectItem, hasParent bool) string {
-	if !hasParent || len(item.Projects) == 0 {
-		return ""
+// projectRefs is the projects an item answered with, as a drawing compares them.
+func projectRefs(item wire.ProjectItem) []graph.ProjectRef {
+	refs := make([]graph.ProjectRef, len(item.Projects))
+	for i, p := range item.Projects {
+		refs[i] = graph.ProjectRef{ID: p.ID, Name: p.Name}
 	}
-	for _, p := range item.Projects {
-		for _, q := range parent.Projects {
-			if p.ID == q.ID {
-				return ""
-			}
-		}
-	}
-	return item.Projects[0].Name
+	return refs
 }
 
 // treeShown is `items dependencies tree --json`: the nodes and edges, never the
