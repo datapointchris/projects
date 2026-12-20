@@ -321,6 +321,33 @@ func TestAProjectNameHoldingASlashIsReachedEscaped(t *testing.T) {
 	}
 }
 
+// A project created with no position sorts after every other, as the service
+// places it, and one sent a position takes it.
+func TestAProjectCreatedWithNoPositionSortsLast(t *testing.T) {
+	a := newAPI(t)
+	position := func(body map[string]any) int {
+		t.Helper()
+		status, answer := a.send(t, a.person, http.MethodPost, "/api/v1/projects", body)
+		if status != http.StatusCreated {
+			t.Fatalf("POST %v answered %d: %s", body, status, answer)
+		}
+		var row struct {
+			Position int `json:"position"`
+		}
+		if err := json.Unmarshal(answer, &row); err != nil {
+			t.Fatalf("reading %s: %v", answer, err)
+		}
+		return row.Position
+	}
+	placed := position(map[string]any{"name": "placed", "position": 5})
+	if placed != 5 {
+		t.Errorf("a project sent position 5 took %d", placed)
+	}
+	if last := position(map[string]any{"name": "unplaced"}); last <= placed {
+		t.Errorf("a project sent no position took %d, want after %d", last, placed)
+	}
+}
+
 // Null clears a field and leaving it out keeps it, and a field that cannot hold
 // null refuses it by name, so a partial update never guesses.
 func TestAPartialUpdateTellsNullFromLeftOut(t *testing.T) {

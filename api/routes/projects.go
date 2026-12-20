@@ -27,7 +27,6 @@ func (t *table) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (t *table) createProject(w http.ResponseWriter, r *http.Request) {
 	body := readRequestBody(r)
-	position := body.intOr("position", 0)
 	input := model.CreateProject{
 		ID:           body.optionalUUID("id"),
 		Name:         body.requiredString("name"),
@@ -35,7 +34,7 @@ func (t *table) createProject(w http.ResponseWriter, r *http.Request) {
 		Kind:         body.stringUnlessLeftOut("kind"),
 		Status:       body.stringUnlessLeftOut("status"),
 		StatusReason: body.nullableString("status_reason"),
-		Position:     &position,
+		Position:     body.partialInt("position"),
 	}
 	if refuseInvalid(w, r, body.refusals()) {
 		return
