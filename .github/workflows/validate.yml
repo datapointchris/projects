@@ -974,7 +974,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - run: npm ci
+      - run: npm ci --strict-allow-scripts
 
       - name: Build and start the stack
         working-directory: .
