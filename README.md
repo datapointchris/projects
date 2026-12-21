@@ -11,7 +11,7 @@ so a refusal, an exit code and a `--json` answer are the same in both. `web/` is
 that server, served beside it.
 
 ```bash
-projects                      # help: every command, grouped
+projects --help               # help: every command, grouped
 projects next --limit 1       # the one item to work on next
 projects items show 42        # one item with its tasks and blockers
 projects tui                  # the board, where everything is a key press
@@ -168,8 +168,8 @@ replaced it. Ignoring `TODOUI_DB` would open the default database where the vari
 ```text
 Tab       the next view, in the order the header names them      /       filter the list in place
 j / k     move through rows                                      [ / ]   jump item to item, past tasks
-h / l     move between the project and item panes                Enter   read it full screen
-space     open the note under its row, or mark a task done       c       mark done
+h / l     move between the project and item panes                Enter   read it, in place if it fits
+space     open the item's detail in place, or mark a task done   c       mark done
 a         add a project, or an item to this project              M       move the row
 n / e     write the note, or the description, in $EDITOR         r       rename
 T         the dependency map on this item                        C       a Claude session on the row
@@ -196,9 +196,9 @@ that sets the repo tag. `projects items edit <item> --repo <name>` sets it.
 
 A row takes two lines. The first holds the state, the title, `≡` for a note, `◈` for an item in
 several projects and the task count. The second, dim, holds the repo, the other projects holding the
-item, and its number at the right edge. A `▸` marks only a row whose note opens. `space` opens the
-note in place under the row, however tall, and `space` again closes it. While the cursor is on an
-open note, `J` and `K` scroll it a line, and `Ctrl+d` and `Ctrl+u` half a screen. Elsewhere `Ctrl+d`
+item, and its number at the right edge. A `▸` beside every item says `space` opens its detail, and
+`▾` marks one that is open. `space` opens the detail in place under the row, however tall, and
+`space` again closes it. While the cursor is on an open detail, `J` and `K` scroll it a line, and `Ctrl+d` and `Ctrl+u` half a screen. Elsewhere `Ctrl+d`
 and `Ctrl+u` move half a screen of the list. Scrolling keeps the item's first line, and its group's
 header, at the top of the pane.
 
@@ -209,11 +209,12 @@ filters the projects.
 Through an API, the status bar reads `API` and the API's host. The board reads the API again every
 `apiRereadInterval` in `tui/app.go`, and `R` reads it at once.
 
-`Enter` opens an item or a project full screen in gotermboard's reader. An item shows its fields,
-what blocks it, what it blocks, its tasks, and its note rendered as markdown. A project shows its
-status, its open and done counts, and its description rendered the same way. `[` and `]` jump
-section to section, `/` searches the text, and `Esc` or `space` goes back to the row it came from.
-The note alone opens in place with `space`, so `Enter` goes full screen however short it is.
+An item's detail shows its fields, what blocks it, what it blocks, its tasks, and its note rendered
+as markdown. `Enter` on an item opens that detail in place where it fits the pane, and full screen
+in gotermboard's reader where it does not. `Enter` on a project always opens the reader, showing its
+status, its open and done counts, and its description rendered the same way. In the reader, `[` and
+`]` jump section to section, `/` searches the text, and `Esc` or `space` goes back to the row it
+came from.
 
 `n` or `e` writes the note, or a project's description, in `$EDITOR`. `r` renames. `t` adds a task,
 and `D` deletes one. `M` grabs a row, `j` and `k` carry it, `Enter` drops it and `Esc` puts it back.
