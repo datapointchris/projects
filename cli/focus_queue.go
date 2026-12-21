@@ -3,9 +3,11 @@ package cli
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/datapointchris/goclikit"
 	"github.com/spf13/cobra"
 
 	"github.com/datapointchris/projects/api/wire"
@@ -53,6 +55,11 @@ func newProjectsNextCommand() *cobra.Command {
 			"  projects next --limit 1 --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// A kind no project can hold selects nothing, which reads the same as a kind
+			// with no open work.
+			if cmd.Flags().Changed("kind") && !slices.Contains(model.ProjectKinds, kind) {
+				return goclikit.UsageError(fmt.Errorf("unknown kind %q — one of: %s", kind, strings.Join(model.ProjectKinds, ", ")))
+			}
 			source, err := openDataSource(cmd)
 			if err != nil {
 				return err
