@@ -441,8 +441,8 @@ func TestStatusBar_NeverWiderThanTheWindow(t *testing.T) {
 		}
 		// A hint is shown whole or dropped, never cut in half.
 		whole := strings.Split(app.footerHints(), hintGap)
-		shown, _, _ := strings.Cut(strings.TrimSpace(ansi.Strip(bar)), "     ")
-		for _, hint := range strings.Split(strings.TrimSuffix(shown, " …"), hintGap) {
+		shown, _, _ := strings.Cut(ansi.Strip(bar), "? keys")
+		for _, hint := range strings.Split(strings.TrimSuffix(strings.TrimSpace(shown), " …"), hintGap) {
 			if !slices.Contains(whole, hint) {
 				t.Errorf("hint %q cut mid-token at %d columns: %s", hint, width, bar)
 			}

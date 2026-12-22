@@ -27,4 +27,4 @@
 ┃                                                                                                  ┃
 ┃ 6/44                                                                                             ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-  c complete  n note  tab view  / filter  j/k move  [/] jump …           ? keys  LOCAL projects.db
+  c complete  n note  tab view  / filter                                 ? keys  LOCAL projects.db

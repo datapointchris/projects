@@ -27,4 +27,4 @@
 │                                      │┃                                                          ┃
 │                                      │┃                                                          ┃
 ╰──────────────────────────────────────╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-  c complete  a add  n note  M move  tab view  / filter  j/k move …      ? keys  LOCAL projects.db
+  c complete  a add  n note  M move  tab view  / filter                  ? keys  LOCAL projects.db

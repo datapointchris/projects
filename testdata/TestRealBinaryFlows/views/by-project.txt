@@ -27,4 +27,4 @@
 ┃                                      ┃│                                                          │
 ┃                                      ┃│                                                          │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────╯
-  enter read  space mark  a add  e edit  M move  tab view  / filter …    ? keys  LOCAL projects.db
+  enter read  space mark  a add  e edit  M move  tab view  / filter      ? keys  LOCAL projects.db

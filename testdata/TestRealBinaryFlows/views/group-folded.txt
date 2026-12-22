@@ -27,4 +27,4 @@
 ┃   ▸ ○ Day 3: walk the next neighborhood                                                          ┃
 ┃ 1/37                                                                                             ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-  tab view  / filter  j/k move  [/] jump  enter open  space fold  q quit ? keys  LOCAL projects.db
+  tab view  / filter                                                     ? keys  LOCAL projects.db

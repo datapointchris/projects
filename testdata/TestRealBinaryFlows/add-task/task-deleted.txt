@@ -27,4 +27,4 @@
 │                                      │┃                                                          ┃
 │                                      │┃                                                          ┃
 ╰──────────────────────────────────────╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-  a add  space done  D delete  tab view  / filter  j/k move  [/] jump …  ? keys  LOCAL projects.db
+  a add  space done  D delete  tab view  / filter                        ? keys  LOCAL projects.db

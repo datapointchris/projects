@@ -91,10 +91,10 @@ github.com/datapointchris/goclilogin v0.10.0 h1:ZAPgTNAYa5HJmrZhSz9v1JZllyk2Z2gj
 github.com/datapointchris/goclilogin v0.10.0/go.mod h1:v5c/6tsdaSJWZTvdAmFWBn9IIj6L7vwYiz5LwS/Fdic=
 github.com/datapointchris/goselfupdate v0.11.0 h1:aUJ27Cm9ZNGMfC7+kKChBsnm8offBE99wwUa10lFo2w=
 github.com/datapointchris/goselfupdate v0.11.0/go.mod h1:YcgyvM+wH6nh9zo9xioUqTHeH5HTYeCHevv4U+G7INc=
-github.com/datapointchris/gotermboard v0.72.1 h1:E1Mj4/FS4815GK9D0l0gvgcdcIUn8IMOSu5dTC0lvjs=
-github.com/datapointchris/gotermboard v0.72.1/go.mod h1:sk5NlyWE8nJunBgcOgfk0M+ENJN81nP9GVFRX1zivTk=
-github.com/datapointchris/gotermstyle v0.6.0 h1:udz3/YAib//g5TUVacfHJaYlbuisyk005JyL5ed4B4c=
-github.com/datapointchris/gotermstyle v0.6.0/go.mod h1:pKINTy5wt7+1No+qXub+BoyOeZiLC/MYunXL/l9i1j4=
+github.com/datapointchris/gotermboard v0.81.2-0.20261222013051-b4a9fb9a6def h1:aIOzeLEnVL9kv1U6EN9xei4fAqSfIP1uX1aHIHEvt30=
+github.com/datapointchris/gotermboard v0.81.2-0.20261222013051-b4a9fb9a6def/go.mod h1:ptfj0Hdaomct2utroEIpGFHpGnVfQsYGL9R647pFNOU=
+github.com/datapointchris/gotermstyle v0.7.1-0.20261222010403-c8720d4f6649 h1:WDighKZS87GauAAEBmtcYrMWFG8Jj4tDcctGXAfgvBg=
+github.com/datapointchris/gotermstyle v0.7.1-0.20261222010403-c8720d4f6649/go.mod h1:OuBIR4Ra4XKkromjZwcS6KX60HxR9HQGgIjehqI7sK4=
 github.com/datapointchris/tuidrive v0.1.0 h1:s6esDWL9P8EkQYzdvrPwvBxYjPF98u0ukpnZbfBIGOc=
 github.com/datapointchris/tuidrive v0.1.0/go.mod h1:lbRNaZkLTfPvfVqkJlcCzfuItgbePNp1flvS70mf/gI=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

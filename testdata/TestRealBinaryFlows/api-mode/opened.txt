@@ -27,4 +27,4 @@
 ┃                                      ┃│                                                          │
 ┃                                      ┃│                                                          │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛╰──────────────────────────────────────────────────────────╯
-  enter read  space mark  a add  e edit  M move  tab view  / filter …  ? keys  API 127.0.0.1:<port>
+  enter read  space mark  a add  e edit  M move  tab view  / filter    ? keys  API 127.0.0.1:<port>
