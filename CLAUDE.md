@@ -395,9 +395,9 @@ task web:test:e2e      # one Playwright roundtrip through a fresh stack, which i
   and every other path is `index.html`. So the browser sees one origin, the session cookie reaches the
   API, and nothing needs CORS. Caddy passes `%2F` through escaped.
 - **The browser holds a session cookie and never a token.** `api/authentication/browser_login.go` runs
-  `gobrowserlogin` as the `WEB_CLIENT_ID` confidential client, and keeps sessions in Postgres in
+  `gobrowserlogin` as the `PROJECTS_WEB_CLIENT_ID` confidential client, and keeps sessions in Postgres in
   `browser_sessions` and `browser_login_attempts`, which opt out of the audit trigger. It is on only
-  where `WEB_CLIENT_SECRET` is set, and `settings.LoadServer` then refuses a missing `PUBLIC_URL`,
+  where `PROJECTS_WEB_CLIENT_SECRET` is set, and `settings.LoadServer` then refuses a missing `PUBLIC_URL`,
   because the callback is `PUBLIC_URL/api/auth/callback`. A `PUBLIC_URL` gobrowserlogin refuses, such as
   http off loopback, stops the API at start. It is a `gobrowserlogin.Connecting`, which opens the store
   and reads the provider in the background, as the token verifier does. Until it has, a login answers a
@@ -408,7 +408,7 @@ task web:test:e2e      # one Playwright roundtrip through a fresh stack, which i
   its own session, so logging in again may not ask for anything. `MountBrowserLogin` returns the three
   paths it serves, which is what `Protect` passes with no credential.
 - **A session acts as its person and reaches every route.** `routes.ServiceScopes` limits only service
-  clients. The request log names a session's client as `WEB_CLIENT_ID`.
+  clients. The request log names a session's client as `PROJECTS_WEB_CLIENT_ID`.
 - **Every request the page sends carries `X-CSRF: 1`**, set once in `src/api/client.ts`. The API answers
   403 to a session's request without it, whatever the method.
 - **A 401 on a write, or on a read holding typed input, fails in place**, so nothing the person typed is

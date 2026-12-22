@@ -93,12 +93,12 @@ func LoadServer() (Server, error) {
 		Postgres:        postgres,
 		OIDCIssuer:      issuer,
 		PublicURL:       os.Getenv("PUBLIC_URL"),
-		WebClientID:     orDefault("WEB_CLIENT_ID", defaultWebClientID),
-		WebClientSecret: os.Getenv("WEB_CLIENT_SECRET"),
+		WebClientID:     orDefault("PROJECTS_WEB_CLIENT_ID", defaultWebClientID),
+		WebClientSecret: os.Getenv("PROJECTS_WEB_CLIENT_SECRET"),
 		ListenPort:      orDefault("PORT", defaultListenPort),
 	}
 	if loaded.BrowserLogin() && loaded.PublicURL == "" {
-		return Server{}, fmt.Errorf("WEB_CLIENT_SECRET is set and PUBLIC_URL is not: the browser login's callback is PUBLIC_URL/api/auth/callback")
+		return Server{}, fmt.Errorf("PROJECTS_WEB_CLIENT_SECRET is set and PUBLIC_URL is not: the browser login's callback is PUBLIC_URL/api/auth/callback")
 	}
 	return loaded, nil
 }

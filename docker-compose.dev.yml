@@ -55,8 +55,8 @@ services:
       # The login returns the browser here. `task web:dev` names Vite's address
       # instead, so a login started from source lands back on it.
       PUBLIC_URL: ${PROJECTS_PUBLIC_URL:-http://localhost:8096}
-      WEB_CLIENT_ID: projects-web
-      WEB_CLIENT_SECRET: projects-web-dev-secret
+      PROJECTS_WEB_CLIENT_ID: projects-web
+      PROJECTS_WEB_CLIENT_SECRET: projects-web-dev-secret
     ports:
       - '127.0.0.1:8097:8097'
     depends_on:

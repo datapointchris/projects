@@ -3,7 +3,7 @@
 # The cluster supplies what this directory does not create:
 #
 # - A ConfigMap named projects-settings, holding the settings README.md lists
-#   as environment variables, all but the Postgres login and WEB_CLIENT_SECRET.
+#   as environment variables, all but the Postgres login and PROJECTS_WEB_CLIENT_SECRET.
 # - A Secret named postgres-app, holding the Postgres login as POSTGRES_HOST,
 #   POSTGRES_PORT, POSTGRES_USERNAME, POSTGRES_PASSWORD and POSTGRES_DB. Its
 #   role needs SELECT, INSERT, UPDATE and DELETE on every table and USAGE on
@@ -11,7 +11,7 @@
 #   that changes the schema. The migration Job alone logs in as the owner. A
 #   role named for the database with _app after it loses UPDATE and DELETE on
 #   audit_trail to a migration, so it appends there and rewrites nothing.
-# - A Secret named projects-settings, holding WEB_CLIENT_SECRET. Without it the
+# - A Secret named projects-settings, holding PROJECTS_WEB_CLIENT_SECRET. Without it the
 #   API logs no browser in, and only a bearer token reaches it.
 # - No route of its own. projects-web, in web.yaml, passes /api and
 #   /.well-known here from the app's host, whose address PUBLIC_URL names.
@@ -123,11 +123,11 @@ spec:
                 secretKeyRef:
                   name: postgres-app
                   key: POSTGRES_DB
-            - name: WEB_CLIENT_SECRET
+            - name: PROJECTS_WEB_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: projects-settings
-                  key: WEB_CLIENT_SECRET
+                  key: PROJECTS_WEB_CLIENT_SECRET
                   optional: true
           # Endpoints drop a terminating pod a moment after TERM reaches it, so
           # the sleep keeps it accepting until no proxy routes to it.

@@ -402,9 +402,9 @@ Every setting comes from the environment:
 | Variable | Default | |
 | -------- | ------- | |
 | `OIDC_ISSUER` | required | The provider whose RFC 9068 access tokens the API accepts |
-| `PUBLIC_URL` | unset | The address clients reach the API at. Set, it serves RFC 9728 metadata naming the issuer. Required with `WEB_CLIENT_SECRET` |
-| `WEB_CLIENT_ID` | `projects-web` | The confidential client the API logs a browser in as |
-| `WEB_CLIENT_SECRET` | unset | That client's secret. Set, the API logs browsers in. Unset, only a bearer token reaches it |
+| `PUBLIC_URL` | unset | The address clients reach the API at. Set, it serves RFC 9728 metadata naming the issuer. Required with `PROJECTS_WEB_CLIENT_SECRET` |
+| `PROJECTS_WEB_CLIENT_ID` | `projects-web` | The confidential client the API logs a browser in as |
+| `PROJECTS_WEB_CLIENT_SECRET` | unset | That client's secret. Set, the API logs browsers in. Unset, only a bearer token reaches it |
 | `POSTGRES_HOST` | required | |
 | `POSTGRES_PORT` | `5432` | |
 | `POSTGRES_USERNAME` | required | |
@@ -483,7 +483,7 @@ browser ──→ projects-web:8080 ── /api, /.well-known ──→ projects
 ```
 
 **The API logs the browser in, and the browser never holds a token.** `/api/auth/login` sends it to the
-provider as the `WEB_CLIENT_ID` client, and `/api/auth/callback` sets an httpOnly, SameSite=Strict
+provider as the `PROJECTS_WEB_CLIENT_ID` client, and `/api/auth/callback` sets an httpOnly, SameSite=Strict
 session cookie. The session lives in Postgres, in `browser_sessions`. Every request the page sends
 carries `X-CSRF: 1`, and the API refuses a session's request without it. The provider's client needs
 `PUBLIC_URL` + `/api/auth/callback` as its redirect URI, the `authorization_code` grant with S256 PKCE,

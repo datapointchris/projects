@@ -100,7 +100,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 		go browserLogin.Run(ctx)
 	} else {
-		log.WarnContext(ctx, "WEB_CLIENT_SECRET is unset, so the API logs no browser in and only a bearer token reaches it")
+		log.WarnContext(ctx, "PROJECTS_WEB_CLIENT_SECRET is unset, so the API logs no browser in and only a bearer token reaches it")
 	}
 
 	svc := service.New(postgresStore)
