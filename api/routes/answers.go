@@ -98,6 +98,7 @@ var statusOfRefusal = []struct {
 	{model.ErrCyclicDependency, http.StatusConflict},
 	{model.ErrLastProject, http.StatusConflict},
 	{model.ErrIncompleteOrphans, http.StatusConflict},
+	{model.ErrUnresolvedBlockers, http.StatusConflict},
 	{model.ErrNothingToUndo, http.StatusConflict},
 	{model.ErrUndoSuperseded, http.StatusConflict},
 

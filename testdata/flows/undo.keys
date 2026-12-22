@@ -8,7 +8,7 @@ press G
 wait /> [▸▾] ○ Point DNS at the new host/
 
 press c
-wait Cannot complete: item has unresolved blockers
+wait Error: Cannot complete item 4 while it waits on
 frame refused-while-blocked
 
 press [ [

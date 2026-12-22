@@ -25,16 +25,15 @@ type App struct {
 
 	// allProjects is the project list as read, and projects is what the project filter leaves
 	// of it, which the project pane lists and its cursor indexes.
-	allProjects        []model.ProjectWithItemCount
-	projects           []model.ProjectWithItemCount
-	items              []model.ProjectItemInProject
-	groups             []allItemGroup
-	blockedSet         map[string]bool
-	itemBlockers       map[string][]model.ProjectItem
-	itemFilings        map[string][]filing
-	hasIncompleteTasks map[string]bool
-	taskCounts         map[string][2]int // item ID → [completed, total]
-	itemTasks          map[string][]model.ProjectItemTask
+	allProjects  []model.ProjectWithItemCount
+	projects     []model.ProjectWithItemCount
+	items        []model.ProjectItemInProject
+	groups       []allItemGroup
+	blockedSet   map[string]bool
+	itemBlockers map[string][]model.ProjectItem
+	itemFilings  map[string][]filing
+	taskCounts   map[string][2]int // item ID → [completed, total]
+	itemTasks    map[string][]model.ProjectItemTask
 
 	// rows is the item pane's cursor stops: group headers, items and their tasks.
 	rows []paneRow
@@ -213,13 +212,12 @@ func filterDepGroups(groups []depGroup, query string) []depGroup {
 type projectsMsg []model.ProjectWithItemCount
 
 type itemsMsg struct {
-	items              []model.ProjectItemInProject
-	blocked            map[string]bool
-	blockers           map[string][]model.ProjectItem
-	filings            map[string][]filing
-	hasIncompleteTasks map[string]bool
-	taskCounts         map[string][2]int // item ID → [completed, total]
-	itemTasks          map[string][]model.ProjectItemTask
+	items      []model.ProjectItemInProject
+	blocked    map[string]bool
+	blockers   map[string][]model.ProjectItem
+	filings    map[string][]filing
+	taskCounts map[string][2]int // item ID → [completed, total]
+	itemTasks  map[string][]model.ProjectItemTask
 }
 
 type (
@@ -500,13 +498,13 @@ func listContext(b backend.Backend, contents storeContents, items []model.Projec
 	if err != nil {
 		return itemsMsg{}, err
 	}
-	allTasks, taskCounts, hasIncompleteTasks, err := taskSummary(b, items)
+	allTasks, taskCounts, err := taskSummary(b, items)
 	if err != nil {
 		return itemsMsg{}, err
 	}
 	return itemsMsg{
 		items: items, blocked: blockedSet, blockers: blockers, filings: filings,
-		hasIncompleteTasks: hasIncompleteTasks, taskCounts: taskCounts, itemTasks: allTasks,
+		taskCounts: taskCounts, itemTasks: allTasks,
 	}, nil
 }
 
@@ -538,14 +536,14 @@ func fetchItemsCmd(b backend.Backend, projectID string, filter filterMode) tea.C
 	}
 }
 
-// taskSummary is each listed item's tasks, its done and total counts, and
-// whether any task is still open, from one read of every task.
+// taskSummary is each listed item's tasks and its done and total counts, from
+// one read of every task.
 func taskSummary(b backend.Backend, items []model.ProjectItemInProject) (
-	tasks map[string][]model.ProjectItemTask, counts map[string][2]int, open map[string]bool, err error,
+	tasks map[string][]model.ProjectItemTask, counts map[string][2]int, err error,
 ) {
 	every, err := b.ListAllTasks()
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	listed := make(map[string]bool, len(items))
 	for _, item := range items {
@@ -558,7 +556,6 @@ func taskSummary(b backend.Backend, items []model.ProjectItemInProject) (
 		}
 	}
 	counts = make(map[string][2]int, len(tasks))
-	open = make(map[string]bool)
 	for id, held := range tasks {
 		done := 0
 		for _, task := range held {
@@ -567,11 +564,8 @@ func taskSummary(b backend.Backend, items []model.ProjectItemInProject) (
 			}
 		}
 		counts[id] = [2]int{done, len(held)}
-		if done < len(held) {
-			open[id] = true
-		}
 	}
-	return tasks, counts, open, nil
+	return tasks, counts, nil
 }
 
 func fetchAllItemsCmd(b backend.Backend, projects []model.ProjectWithItemCount, filter filterMode) tea.Cmd {
@@ -1134,7 +1128,6 @@ func (m *App) takeItems(msg itemsMsg, groups []allItemGroup) {
 	m.blockedSet = msg.blocked
 	m.itemBlockers = msg.blockers
 	m.itemFilings = msg.filings
-	m.hasIncompleteTasks = msg.hasIncompleteTasks
 	m.taskCounts = msg.taskCounts
 	m.itemTasks = msg.itemTasks
 	m.rebuildRows(keep)
@@ -1648,12 +1641,6 @@ func (m *App) toggleGroup() tea.Cmd {
 
 func (m *App) toggleItemDone() tea.Cmd {
 	item := m.currentItem()
-	if !item.Completed && m.hasIncompleteTasks[item.ID] {
-		return m.flash("Cannot complete: item has incomplete tasks")
-	}
-	if !item.Completed && m.blockedSet[item.ID] {
-		return m.flash("Cannot complete: item has unresolved blockers")
-	}
 	toggled := !item.Completed
 	note := "Marked incomplete"
 	if toggled {

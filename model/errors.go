@@ -34,6 +34,8 @@ var (
 	ErrSelfDependency      = errors.New("an item cannot depend on itself")
 	ErrIncompleteOrphans   = errors.New("project holds incomplete items no other project holds")
 	ErrIncompleteTasks     = errors.New("item has incomplete tasks")
+	// An item waiting on unfinished work is not done, whichever surface marks it.
+	ErrUnresolvedBlockers = errors.New("item depends on unfinished items")
 	// ErrUnavailable is no refusal. The database stopped serving the request, as it
 	// does while it shuts down or starts up, so the same request may succeed later.
 	ErrUnavailable = errors.New("the database is unavailable")

@@ -613,6 +613,9 @@ func (s *Service) UpdateItem(ref string, input model.UpdateProjectItem) (*model.
 			if err := refuseIncompleteTasks(ctx, tx, current); err != nil {
 				return err
 			}
+			if err := refuseUnfinishedDependencies(ctx, tx, current); err != nil {
+				return err
+			}
 		}
 
 		next := current
@@ -670,6 +673,34 @@ func refuseIncompleteTasks(ctx context.Context, tx store.Operations, item model.
 			itemHandle(item), len(open), strings.Join(open, ", "))
 	}
 	return nil
+}
+
+// refuseUnfinishedDependencies names each item this one waits on by number and
+// title, because the number is what completing it or removing the dependency takes.
+func refuseUnfinishedDependencies(ctx context.Context, tx store.Operations, item model.ProjectItem) error {
+	blockers, err := unfinishedDependencies(ctx, tx, item.ID)
+	if err != nil {
+		return err
+	}
+	if len(blockers) == 0 {
+		return nil
+	}
+	named := make([]string, len(blockers))
+	for i, blocker := range blockers {
+		named[i] = fmt.Sprintf("%s %s", itemHandle(blocker), quoteName(blocker.Title))
+	}
+	return refuse(model.ErrUnresolvedBlockers, "Cannot complete item %s while it waits on %d unfinished item(s): %s. Complete each one, or remove the dependency, first.",
+		itemHandle(item), len(blockers), strings.Join(named, ", "))
+}
+
+// unfinishedDependencies is what an item waits on: its incomplete dependencies,
+// archived ones included, since an archived dependency still is not finished.
+func unfinishedDependencies(ctx context.Context, tx store.Operations, itemID string) ([]model.ProjectItem, error) {
+	items, err := tx.ListDependencyItems(ctx, itemID)
+	if err != nil {
+		return nil, fmt.Errorf("getting blockers: %w", err)
+	}
+	return slices.DeleteFunc(items, func(dependency model.ProjectItem) bool { return dependency.Completed }), nil
 }
 
 func (s *Service) DeleteItem(ref string) error {
@@ -907,19 +938,15 @@ func (s *Service) RemoveDependency(itemRef, dependsOnRef string) error {
 	})
 }
 
-// GetBlockers answers what an item waits on: its incomplete dependencies, archived
-// ones included, since an archived dependency still is not finished.
+// GetBlockers answers what an item waits on, the same items that refuse its
+// completion.
 func (s *Service) GetBlockers(itemRef string) ([]model.ProjectItem, error) {
 	ctx := s.ctx()
 	item, err := resolveItem(ctx, s.store, itemRef)
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.store.ListDependencyItems(ctx, item.ID)
-	if err != nil {
-		return nil, fmt.Errorf("getting blockers: %w", err)
-	}
-	return slices.DeleteFunc(items, func(dependency model.ProjectItem) bool { return dependency.Completed }), nil
+	return unfinishedDependencies(ctx, s.store, item.ID)
 }
 
 func (s *Service) ListDependencies() ([]model.Dependency, error) {

@@ -395,6 +395,10 @@ func updateItem(cmd *cobra.Command, source *dataSource, ref string, edit apiclie
 			return item, fmt.Errorf("%w\nComplete a task: projects items tasks complete %s <task>\nList the item's tasks: projects items tasks list %s",
 				source.explain(err), ref, ref)
 		}
+		if refusedForBlockers(err, edit) {
+			return item, fmt.Errorf("%w\nList what it waits on: projects items blockers %s\nRemove a dependency: projects items dependencies remove %s --depends-on <other-item>",
+				source.explain(err), ref, ref)
+		}
 		return item, source.explain(err)
 	}
 	if asJSON {
@@ -430,6 +434,14 @@ func refusedForOpenTasks(err error, edit apiclient.ItemChanges) bool {
 	var refused *apiclient.APIError
 	return edit.Completed != nil && *edit.Completed &&
 		errors.As(err, &refused) && refused.StatusCode == http.StatusBadRequest
+}
+
+// refusedForBlockers is the API refusing to complete an item, which it answers
+// with 409 only while the item waits on an unfinished one.
+func refusedForBlockers(err error, edit apiclient.ItemChanges) bool {
+	var refused *apiclient.APIError
+	return edit.Completed != nil && *edit.Completed &&
+		errors.As(err, &refused) && refused.StatusCode == http.StatusConflict
 }
 
 func newItemsDeleteCommand() *cobra.Command {

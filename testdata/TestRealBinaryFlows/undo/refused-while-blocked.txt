@@ -27,4 +27,4 @@
 │                                      │┃                                                          ┃
 │                                      │┃                                                          ┃
 ╰──────────────────────────────────────╯┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-  Cannot complete: item has unresolved blockers                          ? keys  LOCAL projects.db
+  Error: Cannot complete item 4 while it waits on 1 unfinished item(s): 3 'Set up redirects for the
