@@ -96,7 +96,7 @@ func newItemsCreateCommand() *cobra.Command {
 			if asJSON {
 				return encodeJSON(cmd.OutOrStdout(), item)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created item %q (%s)\n", item.Title, model.ItemHandle(item.Number, item.ID))
+			printText(cmd.OutOrStdout(), "Created item %q (%s)\n", item.Title, model.ItemHandle(item.Number, item.ID))
 			return nil
 		},
 	}
@@ -132,7 +132,7 @@ func itemCreateFields(ctx context.Context, source *dataSource, made *createdProj
 			Key:      "project",
 			Label:    "Project",
 			Hint:     "The project this belongs to. A repo is the Repo tag below, not a project.",
-			Choices:  names,
+			Choices:  withoutControls(names),
 			Repeat:   true,
 			Validate: projectRef(names),
 			Escape: &prompt.Escape{
@@ -204,7 +204,7 @@ func createProjectFromForm(ctx context.Context, source *dataSource, session prom
 			_, _ = fmt.Fprintf(session, "  Created project %q.\n", project.Name)
 			return project.Name, nil
 		}
-		_, _ = fmt.Fprintf(session, "  %v\n", source.explain(err))
+		printText(session, "  %v\n", source.explain(err))
 	}
 }
 
@@ -256,14 +256,25 @@ func newProjectFields(input apiclient.NewProject) []prompt.Field {
 
 // projectRef accepts a project by name, case-insensitively, and returns the name
 // as the API spells it. A UUID passes straight through, because only names can be
-// offered as choices.
+// offered as choices. A name holding terminal controls is offered without them, so
+// an answer matching no stored name is tried against the names as offered.
 func projectRef(names []string) func(string) (string, error) {
 	byName := prompt.OneOf(names)
+	offered := withoutControls(names)
 	return func(answer string) (string, error) {
 		if looksLikeUUID(answer) {
 			return answer, nil
 		}
-		return byName(answer)
+		name, err := byName(answer)
+		if err == nil {
+			return name, nil
+		}
+		for i, choice := range offered {
+			if strings.EqualFold(answer, choice) {
+				return names[i], nil
+			}
+		}
+		return "", err
 	}
 }
 

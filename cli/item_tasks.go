@@ -90,7 +90,7 @@ func newTasksAddCommand() *cobra.Command {
 			if asJSON {
 				return encodeJSON(cmd.OutOrStdout(), task)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Added task %q (%s)\n", task.Title, task.ID)
+			printText(cmd.OutOrStdout(), "Added task %q (%s)\n", task.Title, task.ID)
 			return nil
 		},
 	}
@@ -166,7 +166,7 @@ func runTaskUpdate(cmd *cobra.Command, itemRef, taskID string, edit apiclient.Ta
 	if asJSON {
 		return encodeJSON(cmd.OutOrStdout(), task)
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Updated task %q → %s (%s)\n", task.Title, taskState(task), task.ID)
+	printText(cmd.OutOrStdout(), "Updated task %q → %s (%s)\n", task.Title, taskState(task), task.ID)
 	return nil
 }
 

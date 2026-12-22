@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/datapointchris/gotermboard"
 	"github.com/datapointchris/gotermboard/markdown"
+	"github.com/datapointchris/gotermboard/terminalcontrol"
 	"github.com/datapointchris/gotermstyle"
 
 	"github.com/datapointchris/projects/backend"
@@ -282,7 +283,7 @@ const apiRereadInterval = 2 * time.Minute
 const statusFlashDuration = 3 * time.Second
 
 func (m *App) flash(msg string) tea.Cmd {
-	m.statusMsg = msg
+	m.statusMsg = terminalcontrol.Strip(msg)
 	m.flashSeq++
 	seq := m.flashSeq
 	return tea.Tick(statusFlashDuration, func(_ time.Time) tea.Msg {
@@ -290,12 +291,16 @@ func (m *App) flash(msg string) tea.Cmd {
 	})
 }
 
-// itemHandle is model.ItemHandle for the item a row holds.
+// itemHandle is model.ItemHandle for the item a row holds, as the board prints it.
 func itemHandle(item model.ProjectItem) string {
-	return model.ItemHandle(item.Number, item.ID)
+	return terminalcontrol.Strip(model.ItemHandle(item.Number, item.ID))
 }
 
+// truncate cuts plain text to maxWidth runes. Every stored name and title a pane draws
+// passes through it, so it takes the terminal controls out first: an escape sequence in a
+// title would otherwise reach the terminal, or be cut in half. Styles go on after it.
 func truncate(s string, maxWidth int) string {
+	s = terminalcontrol.Strip(s)
 	runes := []rune(s)
 	if len(runes) <= maxWidth {
 		return s
@@ -1096,7 +1101,7 @@ func (m *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case errMsg:
 		m.loading = false
-		m.errorMsg = msg.Error()
+		m.errorMsg = terminalcontrol.Strip(msg.Error())
 		return m, nil
 
 	case rereadTickMsg:
@@ -1977,12 +1982,11 @@ func (m *App) renderHelpOverlay() string {
 }
 
 func (m *App) renderDepLinkOverlay() string {
-	var header string
+	verb := "Link dependency for"
 	if m.appMode == modeDepUnlink {
-		header = fmt.Sprintf("Unlink dependency from: %s (%s)", m.depItemName, m.depItemHandle)
-	} else {
-		header = fmt.Sprintf("Link dependency for: %s (%s)", m.depItemName, m.depItemHandle)
+		verb = "Unlink dependency from"
 	}
+	header := fmt.Sprintf("%s: %s (%s)", verb, terminalcontrol.Strip(m.depItemName), m.depItemHandle)
 
 	lines := []string{overlayTitleStyle.Render(header), ""}
 	// Unlink lists the few items this one waits on, which need no filter.
@@ -2011,7 +2015,7 @@ func (m *App) renderDepLinkOverlay() string {
 		if item.Completed {
 			status = "✓"
 		}
-		text := fmt.Sprintf("%s %s  %s", status, item.Title, itemIDStyle.Render(itemHandle(item)))
+		text := fmt.Sprintf("%s %s  %s", status, terminalcontrol.Strip(item.Title), itemIDStyle.Render(itemHandle(item)))
 		if at == m.depCursor {
 			return pickerSelectedStyle.Render("> " + text)
 		}
@@ -2030,7 +2034,7 @@ func (m *App) renderDepLinkOverlay() string {
 			if len(groupItems) == 0 {
 				continue
 			}
-			lines = append(lines, dimStyle.Render("  ── "+g.projectName+" ──"))
+			lines = append(lines, dimStyle.Render("  ── "+terminalcontrol.Strip(g.projectName)+" ──"))
 			for _, item := range groupItems {
 				if flatIdx >= scrollStart && flatIdx < scrollStart+maxVisible {
 					lines = append(lines, line(item, flatIdx, "    "))

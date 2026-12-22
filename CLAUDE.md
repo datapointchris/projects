@@ -207,6 +207,10 @@ builds the tree. Help renders through `gotermstyle/cobrahelp`.
 - **A `--json` document this tool composes carries `schema_version`**, and its schema is under
   `cli/schemas`. A new shape takes a file there and a row in `both_modes_test.go`. Every other
   `--json` answer is the API's own, under `api/schemas`.
+- **Stored and API text loses its terminal controls where it is printed**, through gotermboard's
+  `terminalcontrol.Strip`, because an escape sequence in a title sets the clipboard or hides lines. A
+  command prints it with `printText` or `printTable` in `cli/tables.go`. A board pane draws it through
+  `truncate`, and an overlay calls `Strip` itself. The store and `--json` keep the value as written.
 - **Login is goclilogin**, configured in `cli/api_login.go`: the keyring service `projects`, the
   client id `projects-cli-<host>`, and the client-credentials grant with `projects.items.read` when
   `PROJECTS_CLIENT_SECRET` is set.

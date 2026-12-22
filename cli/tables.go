@@ -10,11 +10,42 @@ import (
 	"text/tabwriter"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/datapointchris/gotermboard/terminalcontrol"
 	"golang.org/x/term"
 
 	"github.com/datapointchris/projects/api/wire"
 	"github.com/datapointchris/projects/model"
 )
+
+// printText is fmt.Fprintf with the terminal controls taken out of each string and
+// error it prints. A title, a note or an API's message is text someone else wrote,
+// and an escape sequence in one sets the clipboard, or hides and forges lines. Each
+// value is stripped alone, so a sequence left open in a title ends with the title
+// and the id after it still prints. --json never comes here, and carries the value
+// as stored.
+func printText(out io.Writer, format string, args ...any) {
+	printed := make([]any, len(args))
+	for i, arg := range args {
+		switch value := arg.(type) {
+		case string:
+			printed[i] = terminalcontrol.Strip(value)
+		case error:
+			printed[i] = terminalcontrol.Strip(value.Error())
+		default:
+			printed[i] = arg
+		}
+	}
+	_, _ = fmt.Fprintf(out, format, printed...)
+}
+
+// withoutControls is each text as printText prints it.
+func withoutControls(texts []string) []string {
+	printed := make([]string, len(texts))
+	for i, text := range texts {
+		printed[i] = terminalcontrol.Strip(text)
+	}
+	return printed
+}
 
 // columnGap is the spaces between two columns of a table.
 const columnGap = 2
@@ -40,8 +71,12 @@ func tableWidth(out io.Writer) int {
 // printTable lays rows out in aligned columns, the first row being the header.
 // On a terminal the cell in column fit is cut with … to what the width leaves
 // after the other columns. A row never wraps, so a long title cannot push the
-// number after it onto a line of its own.
+// number after it onto a line of its own. Each cell loses its terminal controls
+// before it is measured, as printText's values do.
 func printTable(out io.Writer, rows [][]string, fit int) {
+	for i, row := range rows {
+		rows[i] = withoutControls(row)
+	}
 	if width := tableWidth(out); width > 0 {
 		fitColumn(rows, fit, width)
 	}
@@ -103,21 +138,21 @@ func printProjectsTable(out io.Writer, projects []wire.ProjectWithItemCount, wit
 }
 
 func printProjectDetail(out io.Writer, p wire.ProjectWithItemCount, items []wire.ProjectItemInProject) {
-	_, _ = fmt.Fprintf(out, "%s\n", p.Name)
-	_, _ = fmt.Fprintf(out, "  id:        %s\n", p.ID)
+	printText(out, "%s\n", p.Name)
+	printText(out, "  id:        %s\n", p.ID)
 	if d := text(p.Description); d != "" {
-		_, _ = fmt.Fprintf(out, "  desc:      %s\n", d)
+		printText(out, "  desc:      %s\n", d)
 	}
-	_, _ = fmt.Fprintf(out, "  kind:      %s\n", p.Kind)
-	_, _ = fmt.Fprintf(out, "  status:    %s%s\n", p.Status, closedSuffix(p.Project))
+	printText(out, "  kind:      %s\n", p.Kind)
+	printText(out, "  status:    %s%s\n", p.Status, closedSuffix(p.Project))
 	if reason := text(p.StatusReason); reason != "" {
-		_, _ = fmt.Fprintf(out, "  reason:    %s\n", reason)
+		printText(out, "  reason:    %s\n", reason)
 	}
-	_, _ = fmt.Fprintf(out, "  position:  %d\n", p.Position)
-	_, _ = fmt.Fprintf(out, "  repos:     %s\n", repoList(p.Repos))
-	_, _ = fmt.Fprintf(out, "  items:     %d (%d open, %d done)\n", p.ItemCount, p.OpenCount, p.CompletedCount)
+	printText(out, "  position:  %d\n", p.Position)
+	printText(out, "  repos:     %s\n", repoList(p.Repos))
+	printText(out, "  items:     %d (%d open, %d done)\n", p.ItemCount, p.OpenCount, p.CompletedCount)
 
-	_, _ = fmt.Fprintf(out, "\nItems (%d):\n", len(items))
+	printText(out, "\nItems (%d):\n", len(items))
 	if len(items) == 0 {
 		_, _ = fmt.Fprintln(out, "  (none)")
 		return
@@ -160,29 +195,29 @@ func printQueueTable(out io.Writer, items []wire.ProjectItem) {
 }
 
 func printItemDetail(out io.Writer, d wire.ProjectItemDetail, tasks []wire.ProjectItemTask, blockers []wire.ProjectItem) {
-	_, _ = fmt.Fprintf(out, "%s\n", d.Title)
-	_, _ = fmt.Fprintf(out, "  id:       %s\n", model.ItemHandle(d.Number, d.ID))
-	_, _ = fmt.Fprintf(out, "  status:   %s\n", d.Status)
+	printText(out, "%s\n", d.Title)
+	printText(out, "  id:       %s\n", model.ItemHandle(d.Number, d.ID))
+	printText(out, "  status:   %s\n", d.Status)
 	if r := text(d.Repo); r != "" {
-		_, _ = fmt.Fprintf(out, "  repo:     %s\n", r)
+		printText(out, "  repo:     %s\n", r)
 	}
 	if n := text(d.Notes); n != "" {
-		_, _ = fmt.Fprintf(out, "  notes:    %s\n", n)
+		printText(out, "  notes:    %s\n", n)
 	}
 	names := make([]string, 0, len(d.Projects))
 	for _, p := range d.Projects {
 		names = append(names, p.Name)
 	}
-	_, _ = fmt.Fprintf(out, "  projects: %s\n", orNone(strings.Join(names, ", ")))
+	printText(out, "  projects: %s\n", orNone(strings.Join(withoutControls(names), ", ")))
 
 	if len(d.DependsOn) > 0 {
-		_, _ = fmt.Fprintf(out, "\nDepends on (%d):\n", len(d.DependsOn))
+		printText(out, "\nDepends on (%d):\n", len(d.DependsOn))
 		for _, dependency := range d.DependsOn {
-			_, _ = fmt.Fprintf(out, "  %s %s %s\n", statusMark(dependency.Status), model.ItemHandle(dependency.Number, dependency.ID), dependency.Title)
+			printText(out, "  %s %s %s\n", statusMark(dependency.Status), model.ItemHandle(dependency.Number, dependency.ID), dependency.Title)
 		}
 	}
 
-	_, _ = fmt.Fprintf(out, "\nTasks (%d):\n", len(tasks))
+	printText(out, "\nTasks (%d):\n", len(tasks))
 	if len(tasks) == 0 {
 		_, _ = fmt.Fprintln(out, "  (none)")
 	} else {
@@ -190,9 +225,9 @@ func printItemDetail(out io.Writer, d wire.ProjectItemDetail, tasks []wire.Proje
 	}
 
 	if len(blockers) > 0 {
-		_, _ = fmt.Fprintf(out, "\nBlocked by (%d):\n", len(blockers))
+		printText(out, "\nBlocked by (%d):\n", len(blockers))
 		for _, b := range blockers {
-			_, _ = fmt.Fprintf(out, "  %s %s\n", model.ItemHandle(b.Number, b.ID), b.Title)
+			printText(out, "  %s %s\n", model.ItemHandle(b.Number, b.ID), b.Title)
 		}
 	}
 }
@@ -243,7 +278,7 @@ func repoList(repos []string) string {
 	if len(repos) == 0 {
 		return "—"
 	}
-	return strings.Join(repos, ",")
+	return strings.Join(withoutControls(repos), ",")
 }
 
 func text(s *string) string {

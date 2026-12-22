@@ -48,7 +48,7 @@ func newMembershipsAddCommand() *cobra.Command {
 			if asJSON {
 				return encodeJSON(cmd.OutOrStdout(), joined)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Added item %s to project %q (%s)\n", args[0], joined.Name, joined.ID)
+			printText(cmd.OutOrStdout(), "Added item %s to project %q (%s)\n", args[0], joined.Name, joined.ID)
 			return nil
 		},
 	}

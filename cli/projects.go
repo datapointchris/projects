@@ -181,7 +181,7 @@ func newProjectsCreateCommand() *cobra.Command {
 			if asJSON {
 				return encodeJSON(cmd.OutOrStdout(), project)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created project %q (%s)\n", project.Name, project.ID)
+			printText(cmd.OutOrStdout(), "Created project %q (%s)\n", project.Name, project.ID)
 			return nil
 		},
 	}
@@ -345,7 +345,7 @@ func runProjectUpdate(cmd *cobra.Command, ref string, edit apiclient.ProjectChan
 	if asJSON {
 		return encodeJSON(cmd.OutOrStdout(), project)
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s project %q (%s)\n", done, project.Name, project.ID)
+	printText(cmd.OutOrStdout(), "%s project %q (%s)\n", done, project.Name, project.ID)
 	return nil
 }
 
@@ -389,7 +389,7 @@ func newProjectsDeleteCommand() *cobra.Command {
 				}
 				return source.explain(err)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted project %q (%s)\n", project.Name, project.ID)
+			printText(cmd.OutOrStdout(), "Deleted project %q (%s)\n", project.Name, project.ID)
 			return nil
 		},
 	}

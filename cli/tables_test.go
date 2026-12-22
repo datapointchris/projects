@@ -7,6 +7,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// A project named with an escape sequence is offered without it, and picking what was
+// offered files under the stored name. A project whose own name reads the same keeps it.
+func TestAProjectOfferedWithoutItsControlsResolvesToItsStoredName(t *testing.T) {
+	const hostile = "Garden\x1b]52;c;ZWNobw==\a"
+	for _, test := range []struct {
+		names []string
+		want  string
+	}{
+		{[]string{hostile, "Kitchen"}, hostile},
+		{[]string{hostile, "Garden"}, "Garden"},
+	} {
+		if got, err := projectRef(test.names)("garden"); err != nil || got != test.want {
+			t.Errorf("of %q, garden resolved to %q (%v), want %q", test.names, got, err, test.want)
+		}
+	}
+}
+
 // A title too long for the terminal is cut, and every other cell stays whole, so
 // a row fits on one line with its number at the end.
 func TestALongTitleIsCutToTheTerminalWidthAndTheIDStaysWhole(t *testing.T) {

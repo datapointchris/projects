@@ -6,7 +6,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/datapointchris/goclikit"
 	"github.com/datapointchris/goselfupdate/autoupdate"
@@ -168,7 +167,7 @@ func Execute() int {
 		goclikit.WithNotFound(notFound), goclikit.WithTextFileFlags("notes", "description"))
 	var code exitCode
 	if err != nil && !errors.As(err, &code) && !errors.Is(err, goclikit.ErrReported) {
-		_, _ = fmt.Fprintln(root.ErrOrStderr(), "error:", err)
+		printText(root.ErrOrStderr(), "error: %v\n", err)
 	}
 	return exitCodeFor(err)
 }

@@ -106,10 +106,10 @@ func newProjectsNextCommand() *cobra.Command {
 				return nil
 			}
 			if len(focus.Next) == 0 {
-				_, _ = fmt.Fprintf(out, "%s: nothing to take, every open item is blocked.\n", focus.Project.Name)
+				printText(out, "%s: nothing to take, every open item is blocked.\n", focus.Project.Name)
 				printItemsTable(out, focus.Blocked)
 				first := focus.Blocked[0]
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\nSee what the first one waits on: projects items blockers %s\n",
+				printText(cmd.ErrOrStderr(), "\nSee what the first one waits on: projects items blockers %s\n",
 					model.ItemReference(first.Number, first.ID))
 				return nil
 			}
@@ -117,7 +117,7 @@ func newProjectsNextCommand() *cobra.Command {
 			if len(items) == 0 {
 				return nil
 			}
-			_, _ = fmt.Fprintln(out, focus.Project.Name)
+			printText(out, "%s\n", focus.Project.Name)
 			printQueueTable(out, items)
 			noteCappedRows(cmd, len(items), len(focus.Next))
 			return nil

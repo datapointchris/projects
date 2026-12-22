@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/datapointchris/goclikit"
+	"github.com/datapointchris/gotermboard/terminalcontrol"
 	"github.com/spf13/cobra"
 
 	"github.com/datapointchris/projects/api/wire"
@@ -183,7 +184,7 @@ func newDependenciesTreeCommand() *cobra.Command {
 				}
 				members := tree.ComponentOf(item.ID)
 				if members == nil {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Item %s has no dependencies either way.\n", model.ItemHandle(item.Number, item.ID))
+					printText(cmd.ErrOrStderr(), "Item %s has no dependencies either way.\n", model.ItemHandle(item.Number, item.ID))
 					members = []string{item.ID}
 				}
 				drawings = []drawing{{roots: []string{item.ID}, members: members}}
@@ -277,11 +278,11 @@ func treeLine(row graph.Row, byID map[string]wire.ProjectItem) string {
 	b.WriteString(graph.Prefix(row))
 	b.WriteString(statusMark(item.Status))
 	b.WriteString(" ")
-	b.WriteString(model.ItemHandle(item.Number, item.ID))
+	b.WriteString(terminalcontrol.Strip(model.ItemHandle(item.Number, item.ID)))
 	b.WriteString(" ")
-	b.WriteString(item.Title)
+	b.WriteString(terminalcontrol.Strip(item.Title))
 	if tag := graph.CrossProjectTag(projectRefs(item), projectRefs(byID[row.Parent]), row.Parent != ""); tag != "" {
-		b.WriteString(" [" + tag + "]")
+		b.WriteString(" [" + terminalcontrol.Strip(tag) + "]")
 	}
 	if row.Repeated {
 		b.WriteString(" (*)")

@@ -404,7 +404,7 @@ func updateItem(cmd *cobra.Command, source *dataSource, ref string, edit apiclie
 	if asJSON {
 		return item, encodeJSON(cmd.OutOrStdout(), item)
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s item %q → %s (%s)\n", done, item.Title, item.Status, model.ItemHandle(item.Number, item.ID))
+	printText(cmd.OutOrStdout(), "%s item %q → %s (%s)\n", done, item.Title, item.Status, model.ItemHandle(item.Number, item.ID))
 	return item, nil
 }
 
@@ -415,7 +415,7 @@ func updateItem(cmd *cobra.Command, source *dataSource, ref string, edit apiclie
 func noteDependentsLeftBlocked(cmd *cobra.Command, source *dataSource, archived wire.ProjectItem) {
 	open, err := source.client.ListItems(cmd.Context(), apiclient.ItemQuery{Status: model.ItemStatusOpen})
 	if err != nil {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Archived, but the items depending on it were not read: %v\n", source.explain(err))
+		printText(cmd.ErrOrStderr(), "Archived, but the items depending on it were not read: %v\n", source.explain(err))
 		return
 	}
 	archivedRef := model.ItemReference(archived.Number, archived.ID)
@@ -423,7 +423,7 @@ func noteDependentsLeftBlocked(cmd *cobra.Command, source *dataSource, archived 
 		if !slices.Contains(item.DependencyIDs, archived.ID) {
 			continue
 		}
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%q (%s) still depends on it: projects items dependencies remove %s --depends-on %s\n",
+		printText(cmd.ErrOrStderr(), "%q (%s) still depends on it: projects items dependencies remove %s --depends-on %s\n",
 			item.Title, model.ItemHandle(item.Number, item.ID), model.ItemReference(item.Number, item.ID), archivedRef)
 	}
 }
@@ -475,7 +475,7 @@ func newItemsDeleteCommand() *cobra.Command {
 			if err := source.client.DeleteItem(cmd.Context(), item.ID); err != nil {
 				return source.explain(err)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted item %q (%s)\n", item.Title, model.ItemHandle(item.Number, item.ID))
+			printText(cmd.OutOrStdout(), "Deleted item %q (%s)\n", item.Title, model.ItemHandle(item.Number, item.ID))
 			return nil
 		},
 	}
@@ -513,7 +513,7 @@ func newItemsReorderCommand() *cobra.Command {
 			if asJSON {
 				return encodeJSON(cmd.OutOrStdout(), item)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Moved item %q to position %d (%s)\n", item.Title, item.Position, model.ItemHandle(item.Number, item.ID))
+			printText(cmd.OutOrStdout(), "Moved item %q to position %d (%s)\n", item.Title, item.Position, model.ItemHandle(item.Number, item.ID))
 			return nil
 		},
 	}

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/datapointchris/gotermboard/terminalcontrol"
+
 	"github.com/datapointchris/projects/model"
 )
 
@@ -126,12 +128,11 @@ func (p *projectPicker) toRemove() []string {
 
 // view draws the picker in an overlay, over the hint line the key table builds.
 func (p *projectPicker) view(width int, hints string) string {
-	var header string
+	header := "Projects for: "
 	if p.intent == pickerCreate {
-		header = fmt.Sprintf("Projects for new item: %s", p.itemTitle)
-	} else {
-		header = fmt.Sprintf("Projects for: %s", p.itemTitle)
+		header = "Projects for new item: "
 	}
+	header += terminalcontrol.Strip(p.itemTitle)
 
 	var lines []string
 	lines = append(lines, overlayTitleStyle.Render(header))
@@ -144,7 +145,7 @@ func (p *projectPicker) view(width int, hints string) string {
 		if proj.selected {
 			checkbox = "[x]"
 		}
-		line := fmt.Sprintf("%s %s", checkbox, proj.name)
+		line := fmt.Sprintf("%s %s", checkbox, terminalcontrol.Strip(proj.name))
 		if i == p.cursor {
 			line = pickerSelectedStyle.Render("> " + line)
 		} else {

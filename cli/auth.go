@@ -91,7 +91,7 @@ func newAuthLoginCommand() *cobra.Command {
 			token, err := goclilogin.Login(ctx, login, func(p goclilogin.DevicePrompt) {
 				goclilogin.WriteInstructions(cmd.ErrOrStderr(), login.ClientID, p)
 				if openErr := goclilogin.OpenBrowser(p.BrowserURL()); openErr != nil {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "(could not open a browser here: %v)\n", openErr)
+					printText(cmd.ErrOrStderr(), "(could not open a browser here: %v)\n", openErr)
 				}
 			})
 			if err != nil {
@@ -387,27 +387,27 @@ func setExpiry(report *authStatus, token *oauth2.Token) {
 func printAuthStatus(out io.Writer, r authStatus, d goclilogin.Deployment, loadErr error) {
 	switch {
 	case !r.Configured:
-		_, _ = fmt.Fprintf(out, "%v\n", loadErr)
+		printText(out, "%v\n", loadErr)
 	case r.Type == externalAccount && r.LoggedIn:
 		_, _ = fmt.Fprintln(out, "Handed a token by token_command")
 	case r.Type == externalAccount:
 		_, _ = fmt.Fprintf(out, "token_command printed no access_token. Run %q yourself to see what it prints.\n", d.TokenCommand)
 	case r.Type == serviceAccount && r.session() == goclilogin.SessionRejected:
-		_, _ = fmt.Fprintf(out, "Service client refused by %s. Check client_id in the config file, and %s.\n", r.Issuer, clientSecretEnv)
+		printText(out, "Service client refused by %s. Check client_id in the config file, and %s.\n", r.Issuer, clientSecretEnv)
 	case r.Type == serviceAccount && r.session() == goclilogin.SessionUnverified:
-		_, _ = fmt.Fprintf(out, "Service client configured; %s could not be reached.\n", r.Issuer)
+		printText(out, "Service client configured; %s could not be reached.\n", r.Issuer)
 	case r.Type == serviceAccount:
 		_, _ = fmt.Fprintln(out, "Service client (client credentials)")
 	case !r.LoggedIn:
 		_, _ = fmt.Fprintf(out, "Not logged in as %s. Run `projects auth login` to authenticate.\n", r.ClientID)
 	case r.session() == goclilogin.SessionRejected:
-		_, _ = fmt.Fprintf(out, "Session rejected by %s. Run `projects auth login` to authenticate.\n", r.Issuer)
+		printText(out, "Session rejected by %s. Run `projects auth login` to authenticate.\n", r.Issuer)
 	default:
 		_, _ = fmt.Fprintln(out, "Logged in")
 	}
 	goclilogin.WriteDeployment(out, d)
 	if r.KeyringNote != nil {
-		_, _ = fmt.Fprintf(out, "  %-11s%s\n", "note", *r.KeyringNote)
+		printText(out, "  %-11s%s\n", "note", *r.KeyringNote)
 	}
 	if r.ExpiresAt != nil {
 		state := "valid"
@@ -423,6 +423,6 @@ func printAuthStatus(out io.Writer, r authStatus, d goclilogin.Deployment, loadE
 		_, _ = fmt.Fprintf(out, "  %-11s%s — no OS keyring on this host\n", "storage", *r.Backend)
 	}
 	if r.Type != serviceAccount && r.session() == goclilogin.SessionUnverified {
-		_, _ = fmt.Fprintf(out, "  %-11sunverified — %s could not be reached\n", "session", r.Issuer)
+		printText(out, "  %-11sunverified — %s could not be reached\n", "session", r.Issuer)
 	}
 }
