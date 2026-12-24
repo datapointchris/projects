@@ -3,10 +3,12 @@ version: "3"
 vars:
   BINARY_NAME: projects
   BUILD_DIR: .
-  # The release installs into ~/go/bin, so the dev build replaces it there and
-  # the next release replaces the dev build. A copy in ~/.local/bin, which
-  # precedes ~/go/bin on PATH, would hide every later release.
-  INSTALL_DIR: "{{.HOME}}/go/bin"
+  # The release installs where `go install` writes: GOBIN, or else the first
+  # GOPATH entry's bin. The dev build replaces it there, and the next release
+  # replaces the dev build. A copy in ~/.local/bin, which precedes that bin on
+  # PATH, would hide every later release.
+  INSTALL_DIR:
+    sh: 'bin=$(go env GOBIN); echo "${bin:-$(go env GOPATH | cut -d: -f1)/bin}"'
   VERSION:
     sh: git describe --tags --always --dirty
 
