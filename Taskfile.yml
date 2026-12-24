@@ -165,7 +165,7 @@ tasks:
       - cd web && npx playwright install chromium && npx playwright test
 
   install:
-    desc: Build and install the dev build to ~/go/bin, where the release lives
+    desc: Build and install the dev build over the release, where go install writes
     deps:
       - build
     cmds:
