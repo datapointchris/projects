@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.2.0",
-    "axios": "^1.20.0",
+    "axios": "^1.21.0",
     "consola": "^3.4.2",
     "pinia": "^3.0.4",
     "vue": "^3.5.30",
