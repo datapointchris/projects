@@ -42,13 +42,41 @@ DELETE FROM projects WHERE id = ?;
 -- name: UpdateProjectPosition :exec
 UPDATE projects SET position = ? WHERE id = ?;
 
+-- The narrowing in ListItems and ListItemsInProject is store.ItemQuery's: a null
+-- argument narrows nothing. An empty repo asks for the untagged items. completed_at
+-- is text in more than one format, so the window compares the instants julianday
+-- reads from it rather than the text.
+-- name: ListItems :many
+SELECT * FROM project_items
+WHERE (CAST(sqlc.narg(archived) AS INTEGER) IS NULL OR archived = sqlc.narg(archived))
+  AND (CAST(sqlc.narg(completed) AS INTEGER) IS NULL OR completed = sqlc.narg(completed))
+  AND (CAST(sqlc.narg(repo) AS TEXT) IS NULL
+       OR (sqlc.narg(repo) = '' AND repo IS NULL)
+       OR (sqlc.narg(repo) <> '' AND repo = sqlc.narg(repo)))
+  AND (CAST(sqlc.narg(completed_from) AS TEXT) IS NULL
+       OR julianday(completed_at) >= julianday(sqlc.narg(completed_from)))
+  AND (CAST(sqlc.narg(completed_before) AS TEXT) IS NULL
+       OR julianday(completed_at) < julianday(sqlc.narg(completed_before)))
+ORDER BY created_at DESC, id ASC
+LIMIT CAST(coalesce(sqlc.narg(row_limit), -1) AS INTEGER);
+
 -- name: ListItemsInProject :many
 SELECT pi.*, m.position AS membership_position,
     (SELECT COUNT(*) FROM project_item_memberships m2 WHERE m2.item_id = pi.id) AS project_count
 FROM project_items pi
 INNER JOIN project_item_memberships m ON pi.id = m.item_id
-WHERE m.project_id = ?
-ORDER BY m.position, pi.created_at, pi.id;
+WHERE m.project_id = sqlc.arg(project_id)
+  AND (CAST(sqlc.narg(archived) AS INTEGER) IS NULL OR pi.archived = sqlc.narg(archived))
+  AND (CAST(sqlc.narg(completed) AS INTEGER) IS NULL OR pi.completed = sqlc.narg(completed))
+  AND (CAST(sqlc.narg(repo) AS TEXT) IS NULL
+       OR (sqlc.narg(repo) = '' AND pi.repo IS NULL)
+       OR (sqlc.narg(repo) <> '' AND pi.repo = sqlc.narg(repo)))
+  AND (CAST(sqlc.narg(completed_from) AS TEXT) IS NULL
+       OR julianday(pi.completed_at) >= julianday(sqlc.narg(completed_from)))
+  AND (CAST(sqlc.narg(completed_before) AS TEXT) IS NULL
+       OR julianday(pi.completed_at) < julianday(sqlc.narg(completed_before)))
+ORDER BY m.position, pi.created_at, pi.id
+LIMIT CAST(coalesce(sqlc.narg(row_limit), -1) AS INTEGER);
 
 -- name: GetItem :one
 SELECT * FROM project_items WHERE id = ?;
@@ -137,7 +165,10 @@ ORDER BY item_id, depends_on_id;
 
 -- name: SearchItems :many
 SELECT * FROM project_items
-WHERE title LIKE '%' || ? || '%' OR notes LIKE '%' || ? || '%'
+WHERE (title LIKE '%' || CAST(sqlc.arg(words) AS TEXT) || '%' OR notes LIKE '%' || sqlc.arg(words) || '%')
+  AND (CAST(sqlc.narg(repo) AS TEXT) IS NULL
+       OR (sqlc.narg(repo) = '' AND repo IS NULL)
+       OR (sqlc.narg(repo) <> '' AND repo = sqlc.narg(repo)))
 ORDER BY created_at DESC, id ASC;
 
 -- name: ListBlockedItems :many
@@ -148,6 +179,9 @@ INNER JOIN project_items blocker ON d.depends_on_id = blocker.id
 WHERE blocker.completed = 0
   AND pi.completed = 0
   AND pi.archived = 0
+  AND (CAST(sqlc.narg(repo) AS TEXT) IS NULL
+       OR (sqlc.narg(repo) = '' AND pi.repo IS NULL)
+       OR (sqlc.narg(repo) <> '' AND pi.repo = sqlc.narg(repo)))
 ORDER BY pi.created_at DESC, pi.id ASC;
 
 -- name: ListTasksByItem :many
@@ -218,14 +252,38 @@ VALUES (?, ?);
 -- name: ListAllProjectsRaw :many
 SELECT * FROM projects ORDER BY position, name;
 
--- name: ListAllItemsRaw :many
-SELECT * FROM project_items ORDER BY created_at DESC;
-
 -- name: ListAllMemberships :many
 SELECT * FROM project_item_memberships ORDER BY project_id, item_id;
 
 -- name: ListAllTasks :many
 SELECT * FROM project_item_tasks ORDER BY item_id, position, created_at;
+
+-- The reads scoped to a list of ids take it as one JSON array, which binds one
+-- argument however long the list. sqlc leaves an argument inside json_each(...)
+-- unbound, so each names it in a CTE first.
+-- name: ListProjectsWithIDs :many
+WITH wanted AS (SELECT CAST(sqlc.arg(ids) AS TEXT) AS ids)
+SELECT p.* FROM projects p, wanted, json_each(wanted.ids) j
+WHERE p.id = j.value
+ORDER BY p.position, p.name;
+
+-- name: ListMembershipsOfItems :many
+WITH wanted AS (SELECT CAST(sqlc.arg(item_ids) AS TEXT) AS ids)
+SELECT m.* FROM project_item_memberships m, wanted, json_each(wanted.ids) j
+WHERE m.item_id = j.value
+ORDER BY m.project_id, m.item_id;
+
+-- name: ListDependenciesOfItems :many
+WITH wanted AS (SELECT CAST(sqlc.arg(item_ids) AS TEXT) AS ids)
+SELECT d.* FROM project_item_dependencies d, wanted, json_each(wanted.ids) j
+WHERE d.item_id = j.value
+ORDER BY d.item_id, d.depends_on_id;
+
+-- name: ListTasksOfItems :many
+WITH wanted AS (SELECT CAST(sqlc.arg(item_ids) AS TEXT) AS ids)
+SELECT t.* FROM project_item_tasks t, wanted, json_each(wanted.ids) j
+WHERE t.item_id = j.value
+ORDER BY t.item_id, t.position, t.created_at;
 
 -- Undo
 

@@ -134,33 +134,27 @@ func isoInstant(t time.Time) string {
 	return t.Format("2006-01-02T15:04:05.000000-07:00")
 }
 
-func itemPassesFilter(item model.ProjectItem, filter model.ItemFilter) bool {
-	if filter.Status != model.StatusAll && item.Status() != filter.Status {
-		return false
+// itemQueryOf asks the store for the items a filter keeps. An item's status is
+// archived when it is archived, whatever its completion, so only open and
+// completed name both columns. A nil repo is no filter, and an empty one asks for
+// the untagged items, which are a different question from any repo.
+func itemQueryOf(filter model.ItemFilter) store.ItemQuery {
+	no, yes := false, true
+	query := store.ItemQuery{
+		Repo:            filter.Repo,
+		CompletedFrom:   filter.Since,
+		CompletedBefore: filter.Until,
+		Limit:           filter.Limit,
 	}
-	if !itemHasRepo(item, filter.Repo) {
-		return false
+	switch filter.Status {
+	case model.ItemStatusOpen:
+		query.Archived, query.Completed = &no, &no
+	case model.ItemStatusCompleted:
+		query.Archived, query.Completed = &no, &yes
+	case model.ItemStatusArchived:
+		query.Archived = &yes
 	}
-	if filter.Since != nil && (item.CompletedAt == nil || item.CompletedAt.Before(*filter.Since)) {
-		return false
-	}
-	if filter.Until != nil && (item.CompletedAt == nil || !item.CompletedAt.Before(*filter.Until)) {
-		return false
-	}
-	return true
-}
-
-// itemHasRepo reads a nil filter as no filter, and an empty one as the untagged
-// items, which are a different question from any repo and have to stay askable.
-func itemHasRepo(item model.ProjectItem, repo *string) bool {
-	switch {
-	case repo == nil:
-		return true
-	case *repo == "":
-		return item.Repo == nil
-	default:
-		return item.Repo != nil && *item.Repo == *repo
-	}
+	return query
 }
 
 // ListItems answers the items a filter keeps, newest first, each carrying what is
@@ -170,17 +164,15 @@ func (s *Service) ListItems(filter model.ItemFilter) ([]model.ProjectItemDetail,
 		return nil, err
 	}
 	ctx := s.ctx()
-	items, err := s.store.ListAllItems(ctx)
+	query := itemQueryOf(filter)
+	items, err := s.store.ListItems(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("listing items: %w", err)
 	}
-	kept := make([]model.ProjectItem, 0, len(items))
-	for _, item := range items {
-		if itemPassesFilter(item, filter) {
-			kept = append(kept, item)
-		}
+	if query == (store.ItemQuery{}) {
+		return s.withTheWholeStoreFiled(ctx, items)
 	}
-	return s.withEverythingFiled(ctx, capped(kept, filter.Limit))
+	return s.withEverythingFiled(ctx, items)
 }
 
 // ListProjectItems scopes a filter to one project, in project order. A scope
@@ -195,46 +187,33 @@ func (s *Service) ListProjectItems(projectRef string, filter model.ItemFilter) (
 	if err := refuseBadItemFilter(filter); err != nil {
 		return nil, err
 	}
-	items, err := s.store.ListItemsInProject(ctx, project.ID)
+	items, err := s.store.ListItemsInProject(ctx, project.ID, itemQueryOf(filter))
 	if err != nil {
 		return nil, fmt.Errorf("listing items in project: %w", err)
 	}
-	kept := make([]model.ProjectItemInProject, 0, len(items))
-	for _, item := range items {
-		if itemPassesFilter(item.ProjectItem, filter) {
-			kept = append(kept, item)
-		}
-	}
-	return capped(kept, filter.Limit), nil
+	return items, nil
 }
 
 // ListBlockedItems is ListBlocked narrowed to a repo, each item carrying what is
 // filed against it.
 func (s *Service) ListBlockedItems(repo *string) ([]model.ProjectItemDetail, error) {
-	items, err := s.ListBlocked()
+	ctx := s.ctx()
+	items, err := s.store.ListBlockedItems(ctx, repo)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("listing blocked: %w", err)
 	}
-	return s.withEverythingFiled(s.ctx(), keepRepo(items, repo))
-}
-
-func (s *Service) matchingItems(ctx context.Context, query string) ([]model.ProjectItem, error) {
-	items, err := s.store.SearchItems(ctx, query)
-	if err != nil {
-		return nil, fmt.Errorf("searching items: %w", err)
-	}
-	return items, nil
+	return s.withEverythingFiled(ctx, items)
 }
 
 // SearchItems matches archived items too, narrowed to a repo, each carrying what
 // is filed against it.
 func (s *Service) SearchItems(query string, repo *string) ([]model.ProjectItemDetail, error) {
 	ctx := s.ctx()
-	items, err := s.matchingItems(ctx, query)
+	items, err := s.store.SearchItems(ctx, query, repo)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("searching items: %w", err)
 	}
-	return s.withEverythingFiled(ctx, keepRepo(items, repo))
+	return s.withEverythingFiled(ctx, items)
 }
 
 // ListBlockerItems is GetBlockers with each blocker carrying what is filed against it.
@@ -246,57 +225,93 @@ func (s *Service) ListBlockerItems(itemRef string) ([]model.ProjectItemDetail, e
 	return s.withEverythingFiled(s.ctx(), blockers)
 }
 
-func keepRepo(items []model.ProjectItem, repo *string) []model.ProjectItem {
-	kept := make([]model.ProjectItem, 0, len(items))
-	for _, item := range items {
-		if itemHasRepo(item, repo) {
-			kept = append(kept, item)
-		}
+// filedRows is what is filed against a list's items: their memberships, the
+// projects those name, their dependency edges and their tasks.
+type filedRows struct {
+	projects     []model.Project
+	memberships  []model.Membership
+	dependencies []model.Dependency
+	tasks        []model.ProjectItemTask
+}
+
+// withTheWholeStoreFiled is withEverythingFiled for a list that kept every item.
+// Every row in the four tables is then filed against a kept item, and reading the
+// tables whole is faster than looking each item's rows up by id.
+func (s *Service) withTheWholeStoreFiled(ctx context.Context, items []model.ProjectItem) ([]model.ProjectItemDetail, error) {
+	if len(items) == 0 {
+		return []model.ProjectItemDetail{}, nil
 	}
-	return kept
+	var rows filedRows
+	var err error
+	if rows.projects, err = s.store.ListProjects(ctx); err != nil {
+		return nil, fmt.Errorf("listing projects: %w", err)
+	}
+	if rows.memberships, err = s.store.ListAllMemberships(ctx); err != nil {
+		return nil, fmt.Errorf("listing memberships: %w", err)
+	}
+	if rows.dependencies, err = s.store.ListAllDependencies(ctx); err != nil {
+		return nil, fmt.Errorf("listing dependencies: %w", err)
+	}
+	if rows.tasks, err = s.store.ListAllTasks(ctx); err != nil {
+		return nil, fmt.Errorf("listing tasks: %w", err)
+	}
+	return filedAgainst(items, rows), nil
 }
 
 // withEverythingFiled joins each item to its projects, memberships, dependencies
-// and tasks over four flat reads, so a list costs the same however long it is.
+// and tasks over four reads scoped to these items, so a list costs what it
+// answers rather than the size of the store.
 func (s *Service) withEverythingFiled(ctx context.Context, items []model.ProjectItem) ([]model.ProjectItemDetail, error) {
-	out := make([]model.ProjectItemDetail, len(items))
 	if len(items) == 0 {
-		return out, nil
+		return []model.ProjectItemDetail{}, nil
 	}
-	projects, err := s.store.ListProjects(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("listing projects: %w", err)
+	itemIDs := make([]string, len(items))
+	for i, item := range items {
+		itemIDs[i] = item.ID
 	}
-	memberships, err := s.store.ListAllMemberships(ctx)
+	memberships, err := s.store.ListMembershipsOfItems(ctx, itemIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing memberships: %w", err)
 	}
-	dependencies, err := s.store.ListAllDependencies(ctx)
+	dependencies, err := s.store.ListDependenciesOfItems(ctx, itemIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing dependencies: %w", err)
 	}
-	tasks, err := s.store.ListAllTasks(ctx)
+	tasks, err := s.store.ListTasksOfItems(ctx, itemIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing tasks: %w", err)
 	}
+	projectIDs := make([]string, 0, len(memberships))
+	for _, membership := range memberships {
+		projectIDs = append(projectIDs, membership.ProjectID)
+	}
+	slices.Sort(projectIDs)
+	projects, err := s.store.ListProjectsWithIDs(ctx, slices.Compact(projectIDs))
+	if err != nil {
+		return nil, fmt.Errorf("listing projects: %w", err)
+	}
+	return filedAgainst(items, filedRows{projects: projects, memberships: memberships, dependencies: dependencies, tasks: tasks}), nil
+}
 
-	projectByID := make(map[string]model.Project, len(projects))
-	for _, project := range projects {
+func filedAgainst(items []model.ProjectItem, rows filedRows) []model.ProjectItemDetail {
+	projectByID := make(map[string]model.Project, len(rows.projects))
+	for _, project := range rows.projects {
 		projectByID[project.ID] = project
 	}
 	membershipsOf := make(map[string][]model.Membership)
-	for _, membership := range memberships {
+	for _, membership := range rows.memberships {
 		membershipsOf[membership.ItemID] = append(membershipsOf[membership.ItemID], membership)
 	}
 	dependenciesOf := make(map[string][]string)
-	for _, dependency := range dependencies {
+	for _, dependency := range rows.dependencies {
 		dependenciesOf[dependency.ItemID] = append(dependenciesOf[dependency.ItemID], dependency.DependsOnID)
 	}
 	tasksOf := make(map[string][]model.ProjectItemTask)
-	for _, task := range tasks {
+	for _, task := range rows.tasks {
 		tasksOf[task.ItemID] = append(tasksOf[task.ItemID], task)
 	}
 
+	out := make([]model.ProjectItemDetail, len(items))
 	for i, item := range items {
 		filed := model.ProjectItemDetail{
 			ProjectItem:   item,
@@ -311,7 +326,7 @@ func (s *Service) withEverythingFiled(ctx context.Context, items []model.Project
 		sortProjectsByPosition(filed.Projects)
 		out[i] = filed
 	}
-	return out, nil
+	return out
 }
 
 func orEmpty[T any](rows []T) []T {

@@ -128,6 +128,23 @@ func (o operations) ListProjects(ctx context.Context) ([]model.Project, error) {
 	return listOf(rows, toModelProject), nil
 }
 
+func (o operations) ListProjectsWithIDs(ctx context.Context, ids []string) ([]model.Project, error) {
+	rows, err := o.q.ListProjectsWithIDs(ctx, nonNilIDs(ids))
+	if err != nil {
+		return nil, err
+	}
+	return listOf(rows, toModelProject), nil
+}
+
+// nonNilIDs sends an empty list as an empty array, because a nil slice binds SQL
+// null, and = ANY(null) is null rather than false.
+func nonNilIDs(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
+}
+
 func (o operations) ListProjectItemFacts(ctx context.Context) ([]model.ProjectItemFact, error) {
 	rows, err := o.q.ListProjectItemFacts(ctx)
 	if err != nil {
@@ -220,32 +237,55 @@ func (o operations) RestoreProject(ctx context.Context, project model.Project) e
 	}))
 }
 
-func (o operations) ListAllItems(ctx context.Context) ([]model.ProjectItem, error) {
-	rows, err := o.q.ListAllItems(ctx)
+func (o operations) ListItems(ctx context.Context, query store.ItemQuery) ([]model.ProjectItem, error) {
+	rows, err := o.q.ListItems(ctx, generated.ListItemsParams{
+		Archived:        query.Archived,
+		Completed:       query.Completed,
+		Repo:            query.Repo,
+		CompletedFrom:   query.CompletedFrom,
+		CompletedBefore: query.CompletedBefore,
+		RowLimit:        rowLimit(query.Limit),
+	})
 	if err != nil {
 		return nil, err
 	}
 	return listOf(rows, toModelItem), nil
 }
 
-func (o operations) ListItemsInProject(ctx context.Context, projectID string) ([]model.ProjectItemInProject, error) {
-	rows, err := o.q.ListItemsInProject(ctx, projectID)
+func (o operations) ListItemsInProject(ctx context.Context, projectID string, query store.ItemQuery) ([]model.ProjectItemInProject, error) {
+	rows, err := o.q.ListItemsInProject(ctx, generated.ListItemsInProjectParams{
+		ProjectID:       projectID,
+		Archived:        query.Archived,
+		Completed:       query.Completed,
+		Repo:            query.Repo,
+		CompletedFrom:   query.CompletedFrom,
+		CompletedBefore: query.CompletedBefore,
+		RowLimit:        rowLimit(query.Limit),
+	})
 	if err != nil {
 		return nil, err
 	}
 	return listOf(rows, toModelItemInProject), nil
 }
 
-func (o operations) ListBlockedItems(ctx context.Context) ([]model.ProjectItem, error) {
-	rows, err := o.q.ListBlockedItems(ctx)
+func rowLimit(limit *int) *int64 {
+	if limit == nil {
+		return nil
+	}
+	rows := int64(*limit)
+	return &rows
+}
+
+func (o operations) ListBlockedItems(ctx context.Context, repo *string) ([]model.ProjectItem, error) {
+	rows, err := o.q.ListBlockedItems(ctx, repo)
 	if err != nil {
 		return nil, err
 	}
 	return listOf(rows, toModelItem), nil
 }
 
-func (o operations) SearchItems(ctx context.Context, query string) ([]model.ProjectItem, error) {
-	rows, err := o.q.SearchItems(ctx, query)
+func (o operations) SearchItems(ctx context.Context, words string, repo *string) ([]model.ProjectItem, error) {
+	rows, err := o.q.SearchItems(ctx, generated.SearchItemsParams{Words: words, Repo: repo})
 	if err != nil {
 		return nil, err
 	}
@@ -340,6 +380,14 @@ func (o operations) ListAllMemberships(ctx context.Context) ([]model.Membership,
 	return listOf(rows, toModelMembership), nil
 }
 
+func (o operations) ListMembershipsOfItems(ctx context.Context, itemIDs []string) ([]model.Membership, error) {
+	rows, err := o.q.ListMembershipsOfItems(ctx, nonNilIDs(itemIDs))
+	if err != nil {
+		return nil, err
+	}
+	return listOf(rows, toModelMembership), nil
+}
+
 func (o operations) ListItemMemberships(ctx context.Context, itemID string) ([]model.Membership, error) {
 	rows, err := o.q.ListItemMemberships(ctx, itemID)
 	if err != nil {
@@ -408,6 +456,14 @@ func (o operations) ListAllDependencies(ctx context.Context) ([]model.Dependency
 	return listOf(rows, toModelDependency), nil
 }
 
+func (o operations) ListDependenciesOfItems(ctx context.Context, itemIDs []string) ([]model.Dependency, error) {
+	rows, err := o.q.ListDependenciesOfItems(ctx, nonNilIDs(itemIDs))
+	if err != nil {
+		return nil, err
+	}
+	return listOf(rows, toModelDependency), nil
+}
+
 func (o operations) ListDependenciesInvolvingItem(ctx context.Context, itemID string) ([]model.Dependency, error) {
 	rows, err := o.q.ListDependenciesInvolvingItem(ctx, itemID)
 	if err != nil {
@@ -438,6 +494,14 @@ func (o operations) RestoreDependency(ctx context.Context, edge model.Dependency
 
 func (o operations) ListAllTasks(ctx context.Context) ([]model.ProjectItemTask, error) {
 	rows, err := o.q.ListAllTasks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return listOf(rows, toModelTask), nil
+}
+
+func (o operations) ListTasksOfItems(ctx context.Context, itemIDs []string) ([]model.ProjectItemTask, error) {
+	rows, err := o.q.ListTasksOfItems(ctx, nonNilIDs(itemIDs))
 	if err != nil {
 		return nil, err
 	}

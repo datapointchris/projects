@@ -8,6 +8,10 @@ CREATE INDEX IF NOT EXISTS idx_memberships_position ON project_item_memberships(
 
 CREATE INDEX IF NOT EXISTS idx_items_active ON project_items(archived) WHERE archived = 0;
 
+-- An item list reads newest first and stops at its limit, so it walks this index
+-- rather than sorting every item to keep the first few.
+CREATE INDEX IF NOT EXISTS idx_items_newest ON project_items(created_at DESC, id);
+
 -- The (item_id, depends_on_id) primary key already indexes item_id lookups.
 CREATE INDEX IF NOT EXISTS idx_deps_depends ON project_item_dependencies(depends_on_id);
 

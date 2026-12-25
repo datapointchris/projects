@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/datapointchris/projects/model"
 )
@@ -56,6 +57,22 @@ func WriterFrom(ctx context.Context) Writer {
 	return writer
 }
 
+// ItemQuery narrows a read of items by their own columns, so the store answers only
+// the rows that its caller keeps. A nil field narrows nothing. The service decides
+// what each item status means in these columns.
+type ItemQuery struct {
+	Archived  *bool
+	Completed *bool
+	// Repo nil keeps every item, an empty name the untagged ones, and any other
+	// name the items tagged with it.
+	Repo *string
+	// CompletedFrom keeps the items completed at or after it, and CompletedBefore
+	// the items completed before it. Either drops an item with no completion time.
+	CompletedFrom   *time.Time
+	CompletedBefore *time.Time
+	Limit           *int
+}
+
 // Operations is every read and write the service's rules make. An id here is the
 // row's own id, because resolving what a person typed is a rule.
 //
@@ -67,6 +84,9 @@ func WriterFrom(ctx context.Context) Writer {
 type Operations interface {
 	// ListProjects orders by position and then name.
 	ListProjects(ctx context.Context) ([]model.Project, error)
+	// ListProjectsWithIDs is ListProjects for the projects named, skipping an id
+	// that names none.
+	ListProjectsWithIDs(ctx context.Context, ids []string) ([]model.Project, error)
 	// ListProjectItemFacts answers one row per membership, in no promised order.
 	ListProjectItemFacts(ctx context.Context) ([]model.ProjectItemFact, error)
 	// ListProjectItemFactsForProject is ListProjectItemFacts for one project's memberships.
@@ -90,17 +110,20 @@ type Operations interface {
 	// model.ErrDuplicateName.
 	RestoreProject(ctx context.Context, project model.Project) error
 
-	// ListAllItems includes archived items, newest first.
-	ListAllItems(ctx context.Context) ([]model.ProjectItem, error)
-	// ListItemsInProject includes archived items, ordered by membership position
-	// and then creation time. ProjectCount is how many projects hold each.
-	ListItemsInProject(ctx context.Context, projectID string) ([]model.ProjectItemInProject, error)
-	// ListBlockedItems is every open, unarchived item with an incomplete blocker,
-	// newest first.
-	ListBlockedItems(ctx context.Context) ([]model.ProjectItem, error)
+	// ListItems answers the items that query keeps, newest first and then by id, at
+	// most its Limit.
+	ListItems(ctx context.Context, query ItemQuery) ([]model.ProjectItem, error)
+	// ListItemsInProject answers the project's items that query keeps, ordered by
+	// membership position, creation time and id, at most its Limit. ProjectCount
+	// is how many projects hold each.
+	ListItemsInProject(ctx context.Context, projectID string, query ItemQuery) ([]model.ProjectItemInProject, error)
+	// ListBlockedItems is every open, unarchived item with an incomplete blocker
+	// and the repo ItemQuery.Repo describes, newest first.
+	ListBlockedItems(ctx context.Context, repo *string) ([]model.ProjectItem, error)
 	// SearchItems matches a substring of the title or notes, ignoring ASCII case,
-	// over archived items too, newest first.
-	SearchItems(ctx context.Context, query string) ([]model.ProjectItem, error)
+	// over archived items too, among the items with the repo ItemQuery.Repo
+	// describes, newest first.
+	SearchItems(ctx context.Context, words string, repo *string) ([]model.ProjectItem, error)
 	GetItem(ctx context.Context, id string) (model.ProjectItem, error)
 	GetItemByNumber(ctx context.Context, number int) (model.ProjectItem, error)
 	// NextItemNumber allocates the number for an item about to be created in this
@@ -121,6 +144,9 @@ type Operations interface {
 
 	// ListAllMemberships orders by project and then item.
 	ListAllMemberships(ctx context.Context) ([]model.Membership, error)
+	// ListMembershipsOfItems answers the memberships of the items named, ordered by
+	// project and then item.
+	ListMembershipsOfItems(ctx context.Context, itemIDs []string) ([]model.Membership, error)
 	// ListItemMemberships orders by project.
 	ListItemMemberships(ctx context.Context, itemID string) ([]model.Membership, error)
 	// ListProjectMemberships orders by position and then item.
@@ -137,6 +163,9 @@ type Operations interface {
 
 	// ListAllDependencies orders by item and then what it depends on.
 	ListAllDependencies(ctx context.Context) ([]model.Dependency, error)
+	// ListDependenciesOfItems answers the edges whose dependent is one of the items
+	// named, ordered by item and then what it depends on.
+	ListDependenciesOfItems(ctx context.Context, itemIDs []string) ([]model.Dependency, error)
 	// ListDependenciesInvolvingItem covers both directions: the item as dependent
 	// and the item as blocker.
 	ListDependenciesInvolvingItem(ctx context.Context, itemID string) ([]model.Dependency, error)
@@ -151,6 +180,8 @@ type Operations interface {
 
 	// ListAllTasks orders by item, position and then creation time.
 	ListAllTasks(ctx context.Context) ([]model.ProjectItemTask, error)
+	// ListTasksOfItems answers the tasks of the items named, in ListAllTasks's order.
+	ListTasksOfItems(ctx context.Context, itemIDs []string) ([]model.ProjectItemTask, error)
 	// ListTasksByItem orders by position and then creation time.
 	ListTasksByItem(ctx context.Context, itemID string) ([]model.ProjectItemTask, error)
 	GetTask(ctx context.Context, id string) (model.ProjectItemTask, error)

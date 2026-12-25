@@ -383,7 +383,7 @@ func (s *Service) DeleteProject(ref string) error {
 		if err != nil {
 			return err
 		}
-		held, err := tx.ListItemsInProject(ctx, project.ID)
+		held, err := tx.ListItemsInProject(ctx, project.ID, store.ItemQuery{})
 		if err != nil {
 			return fmt.Errorf("listing the project's items: %w", err)
 		}
@@ -447,7 +447,7 @@ func (s *Service) ReorderProject(ref string, newPosition int) error {
 // --- Items ---
 
 func (s *Service) ListAllItemsIncludingArchived() ([]model.ProjectItem, error) {
-	items, err := s.store.ListAllItems(s.ctx())
+	items, err := s.store.ListItems(s.ctx(), store.ItemQuery{})
 	if err != nil {
 		return nil, fmt.Errorf("listing all items: %w", err)
 	}
@@ -756,7 +756,7 @@ func (s *Service) ReorderItem(itemRef, projectRef string, newPosition int) error
 		if err != nil {
 			return err
 		}
-		held, err := tx.ListItemsInProject(ctx, current.ProjectID)
+		held, err := tx.ListItemsInProject(ctx, current.ProjectID, store.ItemQuery{})
 		if err != nil {
 			return fmt.Errorf("listing the project's items: %w", err)
 		}
@@ -796,7 +796,7 @@ func (s *Service) GetItemInProject(itemRef, projectRef string) (*model.ProjectIt
 	if err != nil {
 		return nil, err
 	}
-	held, err := s.store.ListItemsInProject(ctx, membership.ProjectID)
+	held, err := s.store.ListItemsInProject(ctx, membership.ProjectID, store.ItemQuery{})
 	if err != nil {
 		return nil, fmt.Errorf("listing the project's items: %w", err)
 	}
@@ -1099,7 +1099,7 @@ func (s *Service) DeleteTask(itemRef, taskID string) error {
 // --- Filters ---
 
 func (s *Service) ListBlocked() ([]model.ProjectItem, error) {
-	items, err := s.store.ListBlockedItems(s.ctx())
+	items, err := s.store.ListBlockedItems(s.ctx(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("listing blocked: %w", err)
 	}

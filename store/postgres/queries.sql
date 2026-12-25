@@ -15,6 +15,9 @@ SELECT
 -- name: ListProjects :many
 SELECT * FROM projects ORDER BY position, name;
 
+-- name: ListProjectsWithIDs :many
+SELECT * FROM projects WHERE id = ANY(sqlc.arg(ids)::uuid []) ORDER BY position, name;
+
 -- name: ListProjectItemFacts :many
 SELECT m.project_id, pi.completed, pi.archived, pi.repo
 FROM project_item_memberships AS m
@@ -77,8 +80,23 @@ ON CONFLICT (id) DO UPDATE SET
     closed_at = excluded.closed_at,
     position = excluded.position;
 
--- name: ListAllItems :many
-SELECT * FROM project_items ORDER BY created_at DESC, id ASC;
+-- The narrowing in ListItems and ListItemsInProject is store.ItemQuery's: a null
+-- argument narrows nothing, and an empty repo asks for the untagged items.
+-- name: ListItems :many
+SELECT *
+FROM project_items
+WHERE
+    (sqlc.narg(archived)::boolean IS NULL OR archived = sqlc.narg(archived)::boolean)
+    AND (sqlc.narg(completed)::boolean IS NULL OR completed = sqlc.narg(completed)::boolean)
+    AND (
+        sqlc.narg(repo)::text IS NULL
+        OR (sqlc.narg(repo)::text = '' AND repo IS NULL)
+        OR (sqlc.narg(repo)::text <> '' AND repo = sqlc.narg(repo)::text)
+    )
+    AND (sqlc.narg(completed_from)::timestamptz IS NULL OR completed_at >= sqlc.narg(completed_from)::timestamptz)
+    AND (sqlc.narg(completed_before)::timestamptz IS NULL OR completed_at < sqlc.narg(completed_before)::timestamptz)
+ORDER BY created_at DESC, id ASC
+LIMIT sqlc.narg(row_limit)::bigint;
 
 -- name: ListItemsInProject :many
 SELECT
@@ -87,8 +105,19 @@ SELECT
     (SELECT count(*) FROM project_item_memberships AS held WHERE held.item_id = pi.id) AS project_count
 FROM project_items AS pi
 INNER JOIN project_item_memberships AS m ON pi.id = m.item_id
-WHERE m.project_id = sqlc.arg(project_id)
-ORDER BY m.position ASC, pi.created_at ASC, pi.id ASC;
+WHERE
+    m.project_id = sqlc.arg(project_id)
+    AND (sqlc.narg(archived)::boolean IS NULL OR pi.archived = sqlc.narg(archived)::boolean)
+    AND (sqlc.narg(completed)::boolean IS NULL OR pi.completed = sqlc.narg(completed)::boolean)
+    AND (
+        sqlc.narg(repo)::text IS NULL
+        OR (sqlc.narg(repo)::text = '' AND pi.repo IS NULL)
+        OR (sqlc.narg(repo)::text <> '' AND pi.repo = sqlc.narg(repo)::text)
+    )
+    AND (sqlc.narg(completed_from)::timestamptz IS NULL OR pi.completed_at >= sqlc.narg(completed_from)::timestamptz)
+    AND (sqlc.narg(completed_before)::timestamptz IS NULL OR pi.completed_at < sqlc.narg(completed_before)::timestamptz)
+ORDER BY m.position ASC, pi.created_at ASC, pi.id ASC
+LIMIT sqlc.narg(row_limit)::bigint;
 
 -- name: ListBlockedItems :many
 SELECT pi.*
@@ -96,6 +125,11 @@ FROM project_items AS pi
 WHERE
     pi.completed = false
     AND pi.archived = false
+    AND (
+        sqlc.narg(repo)::text IS NULL
+        OR (sqlc.narg(repo)::text = '' AND pi.repo IS NULL)
+        OR (sqlc.narg(repo)::text <> '' AND pi.repo = sqlc.narg(repo)::text)
+    )
     AND EXISTS (
         SELECT 1
         FROM project_item_dependencies AS d
@@ -107,7 +141,13 @@ ORDER BY pi.created_at DESC, pi.id ASC;
 -- name: SearchItems :many
 SELECT *
 FROM project_items
-WHERE title ILIKE '%' || sqlc.arg(query)::text || '%' OR notes ILIKE '%' || sqlc.arg(query)::text || '%'
+WHERE
+    (title ILIKE '%' || sqlc.arg(words)::text || '%' OR notes ILIKE '%' || sqlc.arg(words)::text || '%')
+    AND (
+        sqlc.narg(repo)::text IS NULL
+        OR (sqlc.narg(repo)::text = '' AND repo IS NULL)
+        OR (sqlc.narg(repo)::text <> '' AND repo = sqlc.narg(repo)::text)
+    )
 ORDER BY created_at DESC, id ASC;
 
 -- name: GetItem :one
@@ -159,6 +199,9 @@ ON CONFLICT (id) DO UPDATE SET
 -- name: ListAllMemberships :many
 SELECT * FROM project_item_memberships ORDER BY project_id, item_id;
 
+-- name: ListMembershipsOfItems :many
+SELECT * FROM project_item_memberships WHERE item_id = ANY(sqlc.arg(item_ids)::uuid []) ORDER BY project_id, item_id;
+
 -- name: ListItemMemberships :many
 SELECT * FROM project_item_memberships WHERE item_id = sqlc.arg(item_id) ORDER BY project_id;
 
@@ -195,6 +238,9 @@ ON CONFLICT (item_id, project_id) DO NOTHING;
 -- name: ListAllDependencies :many
 SELECT * FROM project_item_dependencies ORDER BY item_id, depends_on_id;
 
+-- name: ListDependenciesOfItems :many
+SELECT * FROM project_item_dependencies WHERE item_id = ANY(sqlc.arg(item_ids)::uuid []) ORDER BY item_id, depends_on_id;
+
 -- name: ListDependenciesInvolvingItem :many
 SELECT *
 FROM project_item_dependencies
@@ -222,6 +268,11 @@ ON CONFLICT (item_id, depends_on_id) DO NOTHING;
 
 -- name: ListAllTasks :many
 SELECT * FROM project_item_tasks ORDER BY item_id, position, created_at;
+
+-- name: ListTasksOfItems :many
+SELECT * FROM project_item_tasks
+WHERE item_id = ANY(sqlc.arg(item_ids)::uuid [])
+ORDER BY item_id, position, created_at;
 
 -- name: ListTasksByItem :many
 SELECT * FROM project_item_tasks WHERE item_id = sqlc.arg(item_id) ORDER BY position, created_at;

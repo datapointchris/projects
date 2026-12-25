@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/datapointchris/projects/model"
@@ -114,6 +116,26 @@ func toNullString(s *string) sql.NullString {
 		return sql.NullString{}
 	}
 	return sql.NullString{String: *s, Valid: true}
+}
+
+func toNullBool(b *bool) sql.NullInt64 {
+	if b == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: boolToInt64(*b), Valid: true}
+}
+
+// idsAsJSON is the one argument a read scoped to a list of ids binds: the list as
+// a JSON array, which json_each reads back in the query.
+func idsAsJSON(ids []string) (string, error) {
+	if ids == nil {
+		ids = []string{}
+	}
+	encoded, err := json.Marshal(ids)
+	if err != nil {
+		return "", fmt.Errorf("encoding ids: %w", err)
+	}
+	return string(encoded), nil
 }
 
 func boolToInt64(b bool) int64 {

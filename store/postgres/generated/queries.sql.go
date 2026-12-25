@@ -457,41 +457,6 @@ func (q *Queries) ListAllDependencies(ctx context.Context) ([]ProjectItemDepende
 	return items, nil
 }
 
-const listAllItems = `-- name: ListAllItems :many
-SELECT id, number, title, notes, repo, completed, completed_at, archived, created_at, updated_at FROM project_items ORDER BY created_at DESC, id ASC
-`
-
-func (q *Queries) ListAllItems(ctx context.Context) ([]ProjectItem, error) {
-	rows, err := q.db.Query(ctx, listAllItems)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ProjectItem
-	for rows.Next() {
-		var i ProjectItem
-		if err := rows.Scan(
-			&i.ID,
-			&i.Number,
-			&i.Title,
-			&i.Notes,
-			&i.Repo,
-			&i.Completed,
-			&i.CompletedAt,
-			&i.Archived,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listAllMemberships = `-- name: ListAllMemberships :many
 SELECT item_id, project_id, position FROM project_item_memberships ORDER BY project_id, item_id
 `
@@ -554,6 +519,11 @@ FROM project_items AS pi
 WHERE
     pi.completed = false
     AND pi.archived = false
+    AND (
+        $1::text IS NULL
+        OR ($1::text = '' AND pi.repo IS NULL)
+        OR ($1::text <> '' AND pi.repo = $1::text)
+    )
     AND EXISTS (
         SELECT 1
         FROM project_item_dependencies AS d
@@ -563,8 +533,8 @@ WHERE
 ORDER BY pi.created_at DESC, pi.id ASC
 `
 
-func (q *Queries) ListBlockedItems(ctx context.Context) ([]ProjectItem, error) {
-	rows, err := q.db.Query(ctx, listBlockedItems)
+func (q *Queries) ListBlockedItems(ctx context.Context, repo *string) ([]ProjectItem, error) {
+	rows, err := q.db.Query(ctx, listBlockedItems, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -603,6 +573,30 @@ ORDER BY item_id, depends_on_id
 
 func (q *Queries) ListDependenciesInvolvingItem(ctx context.Context, itemID string) ([]ProjectItemDependency, error) {
 	rows, err := q.db.Query(ctx, listDependenciesInvolvingItem, itemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProjectItemDependency
+	for rows.Next() {
+		var i ProjectItemDependency
+		if err := rows.Scan(&i.ItemID, &i.DependsOnID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDependenciesOfItems = `-- name: ListDependenciesOfItems :many
+SELECT item_id, depends_on_id FROM project_item_dependencies WHERE item_id = ANY($1::uuid []) ORDER BY item_id, depends_on_id
+`
+
+func (q *Queries) ListDependenciesOfItems(ctx context.Context, itemIds []string) ([]ProjectItemDependency, error) {
+	rows, err := q.db.Query(ctx, listDependenciesOfItems, itemIds)
 	if err != nil {
 		return nil, err
 	}
@@ -684,6 +678,72 @@ func (q *Queries) ListItemMemberships(ctx context.Context, itemID string) ([]Pro
 	return items, nil
 }
 
+const listItems = `-- name: ListItems :many
+SELECT id, number, title, notes, repo, completed, completed_at, archived, created_at, updated_at
+FROM project_items
+WHERE
+    ($1::boolean IS NULL OR archived = $1::boolean)
+    AND ($2::boolean IS NULL OR completed = $2::boolean)
+    AND (
+        $3::text IS NULL
+        OR ($3::text = '' AND repo IS NULL)
+        OR ($3::text <> '' AND repo = $3::text)
+    )
+    AND ($4::timestamptz IS NULL OR completed_at >= $4::timestamptz)
+    AND ($5::timestamptz IS NULL OR completed_at < $5::timestamptz)
+ORDER BY created_at DESC, id ASC
+LIMIT $6::bigint
+`
+
+type ListItemsParams struct {
+	Archived        *bool
+	Completed       *bool
+	Repo            *string
+	CompletedFrom   *time.Time
+	CompletedBefore *time.Time
+	RowLimit        *int64
+}
+
+// The narrowing in ListItems and ListItemsInProject is store.ItemQuery's: a null
+// argument narrows nothing, and an empty repo asks for the untagged items.
+func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]ProjectItem, error) {
+	rows, err := q.db.Query(ctx, listItems,
+		arg.Archived,
+		arg.Completed,
+		arg.Repo,
+		arg.CompletedFrom,
+		arg.CompletedBefore,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProjectItem
+	for rows.Next() {
+		var i ProjectItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Title,
+			&i.Notes,
+			&i.Repo,
+			&i.Completed,
+			&i.CompletedAt,
+			&i.Archived,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listItemsInProject = `-- name: ListItemsInProject :many
 SELECT
     pi.id, pi.number, pi.title, pi.notes, pi.repo, pi.completed, pi.completed_at, pi.archived, pi.created_at, pi.updated_at,
@@ -691,9 +751,30 @@ SELECT
     (SELECT count(*) FROM project_item_memberships AS held WHERE held.item_id = pi.id) AS project_count
 FROM project_items AS pi
 INNER JOIN project_item_memberships AS m ON pi.id = m.item_id
-WHERE m.project_id = $1
+WHERE
+    m.project_id = $1
+    AND ($2::boolean IS NULL OR pi.archived = $2::boolean)
+    AND ($3::boolean IS NULL OR pi.completed = $3::boolean)
+    AND (
+        $4::text IS NULL
+        OR ($4::text = '' AND pi.repo IS NULL)
+        OR ($4::text <> '' AND pi.repo = $4::text)
+    )
+    AND ($5::timestamptz IS NULL OR pi.completed_at >= $5::timestamptz)
+    AND ($6::timestamptz IS NULL OR pi.completed_at < $6::timestamptz)
 ORDER BY m.position ASC, pi.created_at ASC, pi.id ASC
+LIMIT $7::bigint
 `
+
+type ListItemsInProjectParams struct {
+	ProjectID       string
+	Archived        *bool
+	Completed       *bool
+	Repo            *string
+	CompletedFrom   *time.Time
+	CompletedBefore *time.Time
+	RowLimit        *int64
+}
 
 type ListItemsInProjectRow struct {
 	ID                 string
@@ -710,8 +791,16 @@ type ListItemsInProjectRow struct {
 	ProjectCount       int64
 }
 
-func (q *Queries) ListItemsInProject(ctx context.Context, projectID string) ([]ListItemsInProjectRow, error) {
-	rows, err := q.db.Query(ctx, listItemsInProject, projectID)
+func (q *Queries) ListItemsInProject(ctx context.Context, arg ListItemsInProjectParams) ([]ListItemsInProjectRow, error) {
+	rows, err := q.db.Query(ctx, listItemsInProject,
+		arg.ProjectID,
+		arg.Archived,
+		arg.Completed,
+		arg.Repo,
+		arg.CompletedFrom,
+		arg.CompletedBefore,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -733,6 +822,30 @@ func (q *Queries) ListItemsInProject(ctx context.Context, projectID string) ([]L
 			&i.MembershipPosition,
 			&i.ProjectCount,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMembershipsOfItems = `-- name: ListMembershipsOfItems :many
+SELECT item_id, project_id, position FROM project_item_memberships WHERE item_id = ANY($1::uuid []) ORDER BY project_id, item_id
+`
+
+func (q *Queries) ListMembershipsOfItems(ctx context.Context, itemIds []string) ([]ProjectItemMembership, error) {
+	rows, err := q.db.Query(ctx, listMembershipsOfItems, itemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProjectItemMembership
+	for rows.Next() {
+		var i ProjectItemMembership
+		if err := rows.Scan(&i.ItemID, &i.ProjectID, &i.Position); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -926,12 +1039,80 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 	return items, nil
 }
 
+const listProjectsWithIDs = `-- name: ListProjectsWithIDs :many
+SELECT id, name, description, kind, status, status_reason, closed_at, position, created_at FROM projects WHERE id = ANY($1::uuid []) ORDER BY position, name
+`
+
+func (q *Queries) ListProjectsWithIDs(ctx context.Context, ids []string) ([]Project, error) {
+	rows, err := q.db.Query(ctx, listProjectsWithIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Project
+	for rows.Next() {
+		var i Project
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Kind,
+			&i.Status,
+			&i.StatusReason,
+			&i.ClosedAt,
+			&i.Position,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasksByItem = `-- name: ListTasksByItem :many
 SELECT id, item_id, title, completed, completed_at, position, created_at FROM project_item_tasks WHERE item_id = $1 ORDER BY position, created_at
 `
 
 func (q *Queries) ListTasksByItem(ctx context.Context, itemID string) ([]ProjectItemTask, error) {
 	rows, err := q.db.Query(ctx, listTasksByItem, itemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProjectItemTask
+	for rows.Next() {
+		var i ProjectItemTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.Title,
+			&i.Completed,
+			&i.CompletedAt,
+			&i.Position,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksOfItems = `-- name: ListTasksOfItems :many
+SELECT id, item_id, title, completed, completed_at, position, created_at FROM project_item_tasks
+WHERE item_id = ANY($1::uuid [])
+ORDER BY item_id, position, created_at
+`
+
+func (q *Queries) ListTasksOfItems(ctx context.Context, itemIds []string) ([]ProjectItemTask, error) {
+	rows, err := q.db.Query(ctx, listTasksOfItems, itemIds)
 	if err != nil {
 		return nil, err
 	}
@@ -1191,12 +1372,23 @@ func (q *Queries) RestoreTask(ctx context.Context, arg RestoreTaskParams) error 
 const searchItems = `-- name: SearchItems :many
 SELECT id, number, title, notes, repo, completed, completed_at, archived, created_at, updated_at
 FROM project_items
-WHERE title ILIKE '%' || $1::text || '%' OR notes ILIKE '%' || $1::text || '%'
+WHERE
+    (title ILIKE '%' || $1::text || '%' OR notes ILIKE '%' || $1::text || '%')
+    AND (
+        $2::text IS NULL
+        OR ($2::text = '' AND repo IS NULL)
+        OR ($2::text <> '' AND repo = $2::text)
+    )
 ORDER BY created_at DESC, id ASC
 `
 
-func (q *Queries) SearchItems(ctx context.Context, query string) ([]ProjectItem, error) {
-	rows, err := q.db.Query(ctx, searchItems, query)
+type SearchItemsParams struct {
+	Words string
+	Repo  *string
+}
+
+func (q *Queries) SearchItems(ctx context.Context, arg SearchItemsParams) ([]ProjectItem, error) {
+	rows, err := q.db.Query(ctx, searchItems, arg.Words, arg.Repo)
 	if err != nil {
 		return nil, err
 	}
