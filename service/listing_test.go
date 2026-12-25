@@ -10,6 +10,102 @@ import (
 	"github.com/datapointchris/projects/model"
 )
 
+// The project list narrows and orders in its store's query, so this pins on either
+// store what the filter means and the close order. done-old closed later than
+// dropped, though its closing time as SQLite's text sorts earlier. Bravo and alpha
+// share a position, and sort by byte rather than by any locale.
+func TestTheProjectListKeepsOnlyWhatItsFilterNamesInCloseOrder(t *testing.T) {
+	s := newTestBackend(t)
+	ctx := t.Context()
+	est := time.FixedZone("EST", -5*3600)
+	march1 := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	feb1Late := time.Date(2026, 2, 1, 10, 0, 0, 1000, est)
+	feb1Early := time.Date(2026, 2, 1, 14, 0, 0, 0, time.UTC)
+	reason := "overtaken"
+	ids := map[string]string{}
+	names := map[string]string{}
+	for _, p := range []model.Project{
+		{Name: "later", Status: model.StatusActive, Position: 2},
+		{Name: "alpha", Status: model.StatusActive, Position: 1},
+		{Name: "Bravo", Status: model.StatusActive, Position: 1},
+		{Name: "shelved", Status: model.StatusSomeday, Position: 0},
+		{Name: "done-old", Status: model.StatusCompleted, Position: 0, ClosedAt: &feb1Late},
+		{Name: "dropped", Status: model.StatusDropped, Position: 0, ClosedAt: &feb1Early, StatusReason: &reason},
+		{Name: "done-new", Status: model.StatusCompleted, Position: 5, ClosedAt: &march1},
+	} {
+		p.ID, p.Kind, p.CreatedAt = uuid.NewString(), model.KindLife, march1
+		if err := s.store.RestoreProject(ctx, p); err != nil {
+			t.Fatalf("seeding %s: %v", p.Name, err)
+		}
+		ids[p.Name], names[p.ID] = p.ID, p.Name
+	}
+
+	webshop, notebook, empty := "webshop", "notebook", ""
+	for i, item := range []struct {
+		project  string
+		repo     *string
+		archived bool
+	}{
+		{project: "alpha", repo: &webshop},
+		{project: "done-old", repo: &webshop, archived: true},
+		{project: "dropped", repo: &empty},
+		{project: "Bravo"},
+		{project: "shelved", repo: &notebook},
+		{project: "shelved"},
+	} {
+		id, number := uuid.NewString(), i+1
+		if err := s.store.RestoreItem(ctx, model.ProjectItem{
+			ID: id, Number: &number, Title: "work", Repo: item.repo, Archived: item.archived,
+			CreatedAt: march1, UpdatedAt: march1,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.AddItemToProject(ctx, model.Membership{ItemID: id, ProjectID: ids[item.project]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	itemCount := map[string]int{"alpha": 1, "done-old": 1, "dropped": 1, "Bravo": 1, "shelved": 2}
+
+	zero, one, two := 0, 1, 2
+	cases := []struct {
+		name   string
+		filter model.ProjectFilter
+		want   []string
+	}{
+		{
+			"every status, unclosed first by position and byte order, then newest close",
+			model.ProjectFilter{Status: model.StatusAll},
+			[]string{"shelved", "Bravo", "alpha", "later", "done-new", "done-old", "dropped"},
+		},
+		{"one status", model.ProjectFilter{Status: model.StatusActive}, []string{"Bravo", "alpha", "later"}},
+		{"a closed status", model.ProjectFilter{Status: model.StatusCompleted}, []string{"done-new", "done-old"}},
+		{"a repo counts archived items", model.ProjectFilter{Status: model.StatusAll, Repo: &webshop}, []string{"alpha", "done-old"}},
+		{"an empty repo matches only items tagged empty", model.ProjectFilter{Status: model.StatusAll, Repo: &empty}, []string{"dropped"}},
+		{"a repo and a status", model.ProjectFilter{Status: model.StatusActive, Repo: &webshop}, []string{"alpha"}},
+		{"a limit keeps the first rows of the order", model.ProjectFilter{Status: model.StatusAll, Limit: &two}, []string{"shelved", "Bravo"}},
+		{"a limit after a status", model.ProjectFilter{Status: model.StatusCompleted, Limit: &one}, []string{"done-new"}},
+		{"a zero limit keeps nothing", model.ProjectFilter{Status: model.StatusAll, Limit: &zero}, []string{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			listed, err := s.ListProjects(c.filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []string{}
+			for _, project := range listed {
+				got = append(got, names[project.ID])
+				if project.ItemCount != itemCount[project.Name] {
+					t.Errorf("%s counts %d items, want %d", project.Name, project.ItemCount, itemCount[project.Name])
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("kept %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // Each list read narrows in its store's query, so this pins what the filter means
 // on whichever store PROJECTS_TEST_STORE names: status, the repo with its untagged
 // case, the half-open completion window, and the limit.

@@ -18,10 +18,37 @@ SELECT * FROM projects ORDER BY position, name;
 -- name: ListProjectsWithIDs :many
 SELECT * FROM projects WHERE id = ANY(sqlc.arg(ids)::uuid []) ORDER BY position, name;
 
+-- The narrowing is store.ProjectQuery's: a null argument narrows nothing. A repo
+-- matches an item tagged with exactly that name, archived items included. The name
+-- sorts by its UTF-8 bytes, as the SQLite store's does, whatever the database's
+-- collation.
+-- name: ListProjectsMatching :many
+SELECT p.*
+FROM projects AS p
+WHERE
+    (sqlc.narg(status)::text IS NULL OR p.status = sqlc.narg(status)::text)
+    AND (
+        sqlc.narg(repo)::text IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM project_item_memberships AS m
+            INNER JOIN project_items AS pi ON m.item_id = pi.id
+            WHERE m.project_id = p.id AND pi.repo = sqlc.narg(repo)::text
+        )
+    )
+ORDER BY p.closed_at DESC NULLS FIRST, p.position ASC, convert_to(p.name, 'UTF8') ASC, p.id ASC
+LIMIT sqlc.narg(row_limit)::bigint;
+
 -- name: ListProjectItemFacts :many
 SELECT m.project_id, pi.completed, pi.archived, pi.repo
 FROM project_item_memberships AS m
 INNER JOIN project_items AS pi ON m.item_id = pi.id;
+
+-- name: ListProjectItemFactsOfProjects :many
+SELECT m.project_id, pi.completed, pi.archived, pi.repo
+FROM project_item_memberships AS m
+INNER JOIN project_items AS pi ON m.item_id = pi.id
+WHERE m.project_id = ANY(sqlc.arg(project_ids)::uuid []);
 
 -- name: ListProjectItemFactsForProject :many
 SELECT m.project_id, pi.completed, pi.archived, pi.repo

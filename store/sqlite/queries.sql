@@ -4,11 +4,32 @@ SELECT name FROM project_kinds ORDER BY name;
 -- name: ListProjectStatuses :many
 SELECT name FROM project_statuses ORDER BY name;
 
+-- The narrowing is store.ProjectQuery's: a null argument narrows nothing. A repo
+-- matches an item tagged with exactly that name, archived items included.
+-- closed_at is text in more than one format, so the order reads the instant that
+-- julianday takes from it, and puts the projects with no closing date first.
+-- name: ListProjectsMatching :many
+SELECT p.* FROM projects p
+WHERE (CAST(sqlc.narg(status) AS TEXT) IS NULL OR p.status = sqlc.narg(status))
+  AND (CAST(sqlc.narg(repo) AS TEXT) IS NULL
+       OR EXISTS (SELECT 1 FROM project_item_memberships m
+                  INNER JOIN project_items pi ON m.item_id = pi.id
+                  WHERE m.project_id = p.id AND pi.repo = sqlc.narg(repo)))
+ORDER BY p.closed_at IS NOT NULL ASC, julianday(p.closed_at) DESC, p.position ASC, p.name ASC, p.id ASC
+LIMIT CAST(coalesce(sqlc.narg(row_limit), -1) AS INTEGER);
+
 -- One row per membership, which the rule adding them up reads whole.
 -- name: ListProjectItemFacts :many
 SELECT m.project_id, pi.completed, pi.archived, pi.repo
 FROM project_item_memberships m
 INNER JOIN project_items pi ON m.item_id = pi.id;
+
+-- The ids bind as one JSON array, as the other id-scoped reads below do.
+-- name: ListProjectItemFactsOfProjects :many
+WITH wanted AS (SELECT CAST(sqlc.arg(project_ids) AS TEXT) AS ids)
+SELECT m.project_id, pi.completed, pi.archived, pi.repo
+FROM wanted, json_each(wanted.ids) j, project_item_memberships m, project_items pi
+WHERE m.project_id = j.value AND pi.id = m.item_id;
 
 -- name: ListProjectItemFactsForProject :many
 SELECT m.project_id, pi.completed, pi.archived, pi.repo

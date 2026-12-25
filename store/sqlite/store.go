@@ -96,6 +96,18 @@ func (o operations) ListProjectsWithIDs(ctx context.Context, ids []string) ([]mo
 	return toModelProjects(rows), nil
 }
 
+func (o operations) ListProjectsMatching(ctx context.Context, query store.ProjectQuery) ([]model.Project, error) {
+	rows, err := o.q.ListProjectsMatching(ctx, generated.ListProjectsMatchingParams{
+		Status:   toNullString(query.Status),
+		Repo:     toNullString(query.Repo),
+		RowLimit: toNullInt64(query.Limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return toModelProjects(rows), nil
+}
+
 func (o operations) ListProjectItemFacts(ctx context.Context) ([]model.ProjectItemFact, error) {
 	rows, err := o.q.ListProjectItemFacts(ctx)
 	if err != nil {
@@ -104,6 +116,22 @@ func (o operations) ListProjectItemFacts(ctx context.Context) ([]model.ProjectIt
 	out := make([]model.ProjectItemFact, len(rows))
 	for i, r := range rows {
 		out[i] = toModelItemFact(r)
+	}
+	return out, nil
+}
+
+func (o operations) ListProjectItemFactsOfProjects(ctx context.Context, projectIDs []string) ([]model.ProjectItemFact, error) {
+	wanted, err := idsAsJSON(projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := o.q.ListProjectItemFactsOfProjects(ctx, wanted)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.ProjectItemFact, len(rows))
+	for i, r := range rows {
+		out[i] = toModelItemFact(generated.ListProjectItemFactsRow(r))
 	}
 	return out, nil
 }

@@ -49,67 +49,45 @@ func withItemCounts(projects []model.Project, facts []model.ProjectItemFact) []m
 	return out
 }
 
-func (s *Service) projectsWithItemCounts(ctx context.Context) ([]model.ProjectWithItemCount, []model.ProjectItemFact, error) {
-	projects, err := s.store.ListProjects(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("listing projects: %w", err)
-	}
-	facts, err := s.store.ListProjectItemFacts(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("listing item counts: %w", err)
-	}
-	return withItemCounts(projects, facts), facts, nil
-}
-
-// ListProjects is the filtered read. Closed projects come newest close first, and
-// projects with no closing date ahead of them, by position.
+// ListProjects is the filtered read, narrowed and cut to its limit in the store's
+// query. Closed projects come newest close first, and projects with no closing
+// date ahead of them, by position. The item counts read only the kept projects'
+// memberships.
 func (s *Service) ListProjects(filter model.ProjectFilter) ([]model.ProjectWithItemCount, error) {
 	ctx := s.ctx()
+	query := store.ProjectQuery{Repo: filter.Repo, Limit: filter.Limit}
 	if filter.Status != model.StatusAll {
 		if err := refuseUnknownStatus(ctx, s.store, filter.Status); err != nil {
 			return nil, err
 		}
+		query.Status = &filter.Status
 	}
-	counted, facts, err := s.projectsWithItemCounts(ctx)
+	projects, err := s.store.ListProjectsMatching(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("listing projects: %w", err)
 	}
-
-	var holdsRepo map[string]bool
-	if filter.Repo != nil {
-		holdsRepo = make(map[string]bool)
-		for _, fact := range facts {
-			if fact.Repo != nil && *fact.Repo == *filter.Repo {
-				holdsRepo[fact.ProjectID] = true
-			}
-		}
+	if len(projects) == 0 {
+		return []model.ProjectWithItemCount{}, nil
 	}
-
-	kept := make([]model.ProjectWithItemCount, 0, len(counted))
-	for _, project := range counted {
-		if filter.Status != model.StatusAll && project.Status != filter.Status {
-			continue
-		}
-		if filter.Repo != nil && !holdsRepo[project.ID] {
-			continue
-		}
-		kept = append(kept, project)
+	facts, err := s.itemFactsOfKeptProjects(ctx, query, projects)
+	if err != nil {
+		return nil, fmt.Errorf("listing item counts: %w", err)
 	}
-	slices.SortStableFunc(kept, func(a, b model.ProjectWithItemCount) int {
-		return cmp.Or(
-			model.CompareNewestCloseFirst(a.ClosedAt, b.ClosedAt),
-			cmp.Compare(a.Position, b.Position),
-			strings.Compare(a.Name, b.Name),
-		)
-	})
-	return capped(kept, filter.Limit), nil
+	return withItemCounts(projects, facts), nil
 }
 
-func capped[T any](rows []T, limit *int) []T {
-	if limit != nil && *limit < len(rows) {
-		return rows[:*limit]
+// itemFactsOfKeptProjects reads the memberships of the projects a query kept. A
+// query that narrows nothing keeps every project, and reading the memberships
+// whole is then faster than looking each project's up by id.
+func (s *Service) itemFactsOfKeptProjects(ctx context.Context, query store.ProjectQuery, kept []model.Project) ([]model.ProjectItemFact, error) {
+	if query == (store.ProjectQuery{}) {
+		return s.store.ListProjectItemFacts(ctx)
 	}
-	return rows
+	projectIDs := make([]string, len(kept))
+	for i, project := range kept {
+		projectIDs[i] = project.ID
+	}
+	return s.store.ListProjectItemFactsOfProjects(ctx, projectIDs)
 }
 
 // refuseBadItemFilter names what is wrong with a filter rather than answering it

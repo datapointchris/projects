@@ -933,6 +933,45 @@ func (q *Queries) ListProjectItemFactsForProject(ctx context.Context, projectID 
 	return items, nil
 }
 
+const listProjectItemFactsOfProjects = `-- name: ListProjectItemFactsOfProjects :many
+SELECT m.project_id, pi.completed, pi.archived, pi.repo
+FROM project_item_memberships AS m
+INNER JOIN project_items AS pi ON m.item_id = pi.id
+WHERE m.project_id = ANY($1::uuid [])
+`
+
+type ListProjectItemFactsOfProjectsRow struct {
+	ProjectID string
+	Completed bool
+	Archived  bool
+	Repo      *string
+}
+
+func (q *Queries) ListProjectItemFactsOfProjects(ctx context.Context, projectIds []string) ([]ListProjectItemFactsOfProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listProjectItemFactsOfProjects, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectItemFactsOfProjectsRow
+	for rows.Next() {
+		var i ListProjectItemFactsOfProjectsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Completed,
+			&i.Archived,
+			&i.Repo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectKinds = `-- name: ListProjectKinds :many
 SELECT name FROM project_kinds ORDER BY name
 `
@@ -1011,6 +1050,64 @@ SELECT id, name, description, kind, status, status_reason, closed_at, position, 
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 	rows, err := q.db.Query(ctx, listProjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Project
+	for rows.Next() {
+		var i Project
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Kind,
+			&i.Status,
+			&i.StatusReason,
+			&i.ClosedAt,
+			&i.Position,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsMatching = `-- name: ListProjectsMatching :many
+SELECT p.id, p.name, p.description, p.kind, p.status, p.status_reason, p.closed_at, p.position, p.created_at
+FROM projects AS p
+WHERE
+    ($1::text IS NULL OR p.status = $1::text)
+    AND (
+        $2::text IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM project_item_memberships AS m
+            INNER JOIN project_items AS pi ON m.item_id = pi.id
+            WHERE m.project_id = p.id AND pi.repo = $2::text
+        )
+    )
+ORDER BY p.closed_at DESC NULLS FIRST, p.position ASC, convert_to(p.name, 'UTF8') ASC, p.id ASC
+LIMIT $3::bigint
+`
+
+type ListProjectsMatchingParams struct {
+	Status   *string
+	Repo     *string
+	RowLimit *int64
+}
+
+// The narrowing is store.ProjectQuery's: a null argument narrows nothing. A repo
+// matches an item tagged with exactly that name, archived items included. The name
+// sorts by its UTF-8 bytes, as the SQLite store's does, whatever the database's
+// collation.
+func (q *Queries) ListProjectsMatching(ctx context.Context, arg ListProjectsMatchingParams) ([]Project, error) {
+	rows, err := q.db.Query(ctx, listProjectsMatching, arg.Status, arg.Repo, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

@@ -145,12 +145,34 @@ func nonNilIDs(ids []string) []string {
 	return ids
 }
 
+func (o operations) ListProjectsMatching(ctx context.Context, query store.ProjectQuery) ([]model.Project, error) {
+	rows, err := o.q.ListProjectsMatching(ctx, generated.ListProjectsMatchingParams{
+		Status:   query.Status,
+		Repo:     query.Repo,
+		RowLimit: rowLimit(query.Limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return listOf(rows, toModelProject), nil
+}
+
 func (o operations) ListProjectItemFacts(ctx context.Context) ([]model.ProjectItemFact, error) {
 	rows, err := o.q.ListProjectItemFacts(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return listOf(rows, func(r generated.ListProjectItemFactsRow) model.ProjectItemFact {
+		return model.ProjectItemFact{ProjectID: r.ProjectID, Completed: r.Completed, Archived: r.Archived, Repo: r.Repo}
+	}), nil
+}
+
+func (o operations) ListProjectItemFactsOfProjects(ctx context.Context, projectIDs []string) ([]model.ProjectItemFact, error) {
+	rows, err := o.q.ListProjectItemFactsOfProjects(ctx, nonNilIDs(projectIDs))
+	if err != nil {
+		return nil, err
+	}
+	return listOf(rows, func(r generated.ListProjectItemFactsOfProjectsRow) model.ProjectItemFact {
 		return model.ProjectItemFact{ProjectID: r.ProjectID, Completed: r.Completed, Archived: r.Archived, Repo: r.Repo}
 	}), nil
 }

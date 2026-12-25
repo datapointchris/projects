@@ -1007,6 +1007,49 @@ func (q *Queries) ListProjectItemFactsForProject(ctx context.Context, projectID 
 	return items, nil
 }
 
+const listProjectItemFactsOfProjects = `-- name: ListProjectItemFactsOfProjects :many
+WITH wanted AS (SELECT CAST(?1 AS TEXT) AS ids)
+SELECT m.project_id, pi.completed, pi.archived, pi.repo
+FROM wanted, json_each(wanted.ids) j, project_item_memberships m, project_items pi
+WHERE m.project_id = j.value AND pi.id = m.item_id
+`
+
+type ListProjectItemFactsOfProjectsRow struct {
+	ProjectID string
+	Completed int64
+	Archived  int64
+	Repo      sql.NullString
+}
+
+// The ids bind as one JSON array, as the other id-scoped reads below do.
+func (q *Queries) ListProjectItemFactsOfProjects(ctx context.Context, projectIds string) ([]ListProjectItemFactsOfProjectsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectItemFactsOfProjects, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectItemFactsOfProjectsRow
+	for rows.Next() {
+		var i ListProjectItemFactsOfProjectsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.Completed,
+			&i.Archived,
+			&i.Repo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectKinds = `-- name: ListProjectKinds :many
 SELECT name FROM project_kinds ORDER BY name
 `
@@ -1051,6 +1094,60 @@ func (q *Queries) ListProjectStatuses(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsMatching = `-- name: ListProjectsMatching :many
+SELECT p.id, p.name, p.description, p.kind, p.status, p.status_reason, p.closed_at, p.position, p.created_at FROM projects p
+WHERE (CAST(?1 AS TEXT) IS NULL OR p.status = ?1)
+  AND (CAST(?2 AS TEXT) IS NULL
+       OR EXISTS (SELECT 1 FROM project_item_memberships m
+                  INNER JOIN project_items pi ON m.item_id = pi.id
+                  WHERE m.project_id = p.id AND pi.repo = ?2))
+ORDER BY p.closed_at IS NOT NULL ASC, julianday(p.closed_at) DESC, p.position ASC, p.name ASC, p.id ASC
+LIMIT CAST(coalesce(?3, -1) AS INTEGER)
+`
+
+type ListProjectsMatchingParams struct {
+	Status   sql.NullString
+	Repo     sql.NullString
+	RowLimit sql.NullInt64
+}
+
+// The narrowing is store.ProjectQuery's: a null argument narrows nothing. A repo
+// matches an item tagged with exactly that name, archived items included.
+// closed_at is text in more than one format, so the order reads the instant that
+// julianday takes from it, and puts the projects with no closing date first.
+func (q *Queries) ListProjectsMatching(ctx context.Context, arg ListProjectsMatchingParams) ([]Project, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectsMatching, arg.Status, arg.Repo, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Project
+	for rows.Next() {
+		var i Project
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Kind,
+			&i.Status,
+			&i.StatusReason,
+			&i.ClosedAt,
+			&i.Position,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

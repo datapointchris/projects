@@ -73,6 +73,17 @@ type ItemQuery struct {
 	Limit           *int
 }
 
+// ProjectQuery narrows a read of projects, so the store answers only the rows that
+// its caller keeps. A nil field narrows nothing.
+type ProjectQuery struct {
+	Status *string
+	// Repo keeps the projects holding an item tagged with exactly this name,
+	// archived items included. An empty name matches only items tagged with the
+	// empty name, never the untagged ones.
+	Repo  *string
+	Limit *int
+}
+
 // Operations is every read and write the service's rules make. An id here is the
 // row's own id, because resolving what a person typed is a rule.
 //
@@ -87,8 +98,15 @@ type Operations interface {
 	// ListProjectsWithIDs is ListProjects for the projects named, skipping an id
 	// that names none.
 	ListProjectsWithIDs(ctx context.Context, ids []string) ([]model.Project, error)
+	// ListProjectsMatching answers the projects that query keeps, at most its Limit.
+	// A project with no closing date comes first, then the most recently closed, as
+	// model.CompareNewestCloseFirst orders them, and then by position, name and id.
+	ListProjectsMatching(ctx context.Context, query ProjectQuery) ([]model.Project, error)
 	// ListProjectItemFacts answers one row per membership, in no promised order.
 	ListProjectItemFacts(ctx context.Context) ([]model.ProjectItemFact, error)
+	// ListProjectItemFactsOfProjects is ListProjectItemFacts for the memberships of
+	// the projects named.
+	ListProjectItemFactsOfProjects(ctx context.Context, projectIDs []string) ([]model.ProjectItemFact, error)
 	// ListProjectItemFactsForProject is ListProjectItemFacts for one project's memberships.
 	ListProjectItemFactsForProject(ctx context.Context, projectID string) ([]model.ProjectItemFact, error)
 	// ListProjectKinds orders by name, and so does ListProjectStatuses.
