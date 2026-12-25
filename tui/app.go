@@ -395,6 +395,12 @@ func readStoreContents(b backend.Backend) (storeContents, error) {
 func readProjectContents(b backend.Backend, rows []model.ProjectItemInProject) (storeContents, error) {
 	contents := newStoreContents(nil)
 	for _, row := range rows {
+		// A row sits in this project at least, so a row with no projects comes from an API
+		// that sends nothing filed against a project's items.
+		if len(row.Projects) == 0 {
+			return storeContents{}, fmt.Errorf("the API answered item %s with no projects, so it does not send what is filed against a project's items",
+				itemHandle(row.ProjectItem))
+		}
 		contents.items[row.ID] = model.ProjectItemDetail{
 			ProjectItem: row.ProjectItem, Projects: row.Projects, Memberships: row.Memberships,
 			DependencyIDs: row.DependencyIDs, Tasks: row.Tasks,
