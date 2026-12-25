@@ -616,28 +616,6 @@ func TestRemoveDependency(t *testing.T) {
 	}
 }
 
-func TestListBlocked(t *testing.T) {
-	b := newTestBackend(t)
-
-	p := mustCreateProject(t, b, "work")
-	blocker := mustCreateItem(t, b, model.CreateProjectItem{Title: "blocker", ProjectIDs: []string{p.ID}})
-	blocked := mustCreateItem(t, b, model.CreateProjectItem{Title: "blocked", ProjectIDs: []string{p.ID}})
-	mustCreateItem(t, b, model.CreateProjectItem{Title: "free", ProjectIDs: []string{p.ID}})
-
-	_ = b.AddDependency(blocked.ID, blocker.ID)
-
-	items, err := b.ListBlocked()
-	if err != nil {
-		t.Fatalf("ListBlocked: %v", err)
-	}
-	if len(items) != 1 {
-		t.Fatalf("expected 1 blocked item, got %d", len(items))
-	}
-	if items[0].ID != blocked.ID {
-		t.Errorf("expected blocked item %s, got %s", blocked.ID, items[0].ID)
-	}
-}
-
 func TestListArchived(t *testing.T) {
 	b := newTestBackend(t)
 
@@ -1127,7 +1105,7 @@ func TestUndoReadsEntriesAnEarlierReleaseWrote(t *testing.T) {
 		if len(got.Projects) != 1 || got.Projects[0].ID != p.ID || len(got.DependencyIDs) != 1 || got.DependencyIDs[0] != blocker.ID {
 			t.Errorf("restored links: projects %+v, dependencies %v", got.Projects, got.DependencyIDs)
 		}
-		memberships, err := b.ListMemberships()
+		memberships, err := b.store.ListAllMemberships(b.ctx())
 		if err != nil {
 			t.Fatalf("listing memberships: %v", err)
 		}

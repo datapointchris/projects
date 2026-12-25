@@ -129,8 +129,10 @@ func refusalOf(method string, status int, body []byte) *APIError {
 func escaped(ref string) string { return url.PathEscape(ref) }
 
 // ItemQuery narrows an item list. An empty Status leaves the API's default, open.
-// A nil Repo is no filter, and an empty one asks for the untagged items.
+// A nil Repo is no filter, and an empty one asks for the untagged items. A nil IDs
+// is no filter, and an empty one keeps no item.
 type ItemQuery struct {
+	IDs          []string
 	Status       string
 	Repo         *string
 	Since, Until *time.Time
@@ -139,6 +141,12 @@ type ItemQuery struct {
 
 func (q ItemQuery) values() url.Values {
 	values := url.Values{}
+	if q.IDs != nil && len(q.IDs) == 0 {
+		values.Set("id", "")
+	}
+	for _, id := range q.IDs {
+		values.Add("id", id)
+	}
 	if q.Status != "" {
 		values.Set("status", q.Status)
 	}

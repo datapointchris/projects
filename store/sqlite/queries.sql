@@ -64,29 +64,38 @@ DELETE FROM projects WHERE id = ?;
 UPDATE projects SET position = ? WHERE id = ?;
 
 -- The narrowing in ListItems and ListItemsInProject is store.ItemQuery's: a null
--- argument narrows nothing. An empty repo asks for the untagged items. completed_at
--- is text in more than one format, so the window compares the instants julianday
--- reads from it rather than the text.
+-- argument narrows nothing. An empty repo asks for the untagged items. The ids are a
+-- JSON array, bound through a CTE because sqlc leaves an argument inside json_each(...)
+-- unbound, and an empty array keeps no item. Each subquery reads the CTE itself rather
+-- than a column of the outer row, so SQLite builds the id list once instead of parsing
+-- the JSON again for every item. completed_at is text in more than one format, so the
+-- window compares the instants julianday reads from it rather than the text.
 -- name: ListItems :many
-SELECT * FROM project_items
-WHERE (CAST(sqlc.narg(archived) AS INTEGER) IS NULL OR archived = sqlc.narg(archived))
-  AND (CAST(sqlc.narg(completed) AS INTEGER) IS NULL OR completed = sqlc.narg(completed))
+WITH wanted AS (SELECT CAST(sqlc.narg(ids) AS TEXT) AS ids)
+SELECT pi.* FROM project_items pi
+WHERE ((SELECT w.ids FROM wanted w) IS NULL
+       OR pi.id IN (SELECT j.value FROM wanted w, json_each(w.ids) j))
+  AND (CAST(sqlc.narg(archived) AS INTEGER) IS NULL OR pi.archived = sqlc.narg(archived))
+  AND (CAST(sqlc.narg(completed) AS INTEGER) IS NULL OR pi.completed = sqlc.narg(completed))
   AND (CAST(sqlc.narg(repo) AS TEXT) IS NULL
-       OR (sqlc.narg(repo) = '' AND repo IS NULL)
-       OR (sqlc.narg(repo) <> '' AND repo = sqlc.narg(repo)))
+       OR (sqlc.narg(repo) = '' AND pi.repo IS NULL)
+       OR (sqlc.narg(repo) <> '' AND pi.repo = sqlc.narg(repo)))
   AND (CAST(sqlc.narg(completed_from) AS TEXT) IS NULL
-       OR julianday(completed_at) >= julianday(sqlc.narg(completed_from)))
+       OR julianday(pi.completed_at) >= julianday(sqlc.narg(completed_from)))
   AND (CAST(sqlc.narg(completed_before) AS TEXT) IS NULL
-       OR julianday(completed_at) < julianday(sqlc.narg(completed_before)))
-ORDER BY created_at DESC, id ASC
+       OR julianday(pi.completed_at) < julianday(sqlc.narg(completed_before)))
+ORDER BY pi.created_at DESC, pi.id ASC
 LIMIT CAST(coalesce(sqlc.narg(row_limit), -1) AS INTEGER);
 
 -- name: ListItemsInProject :many
+WITH wanted AS (SELECT CAST(sqlc.narg(ids) AS TEXT) AS ids)
 SELECT pi.*, m.position AS membership_position,
     (SELECT COUNT(*) FROM project_item_memberships m2 WHERE m2.item_id = pi.id) AS project_count
 FROM project_items pi
 INNER JOIN project_item_memberships m ON pi.id = m.item_id
 WHERE m.project_id = sqlc.arg(project_id)
+  AND ((SELECT w.ids FROM wanted w) IS NULL
+       OR pi.id IN (SELECT j.value FROM wanted w, json_each(w.ids) j))
   AND (CAST(sqlc.narg(archived) AS INTEGER) IS NULL OR pi.archived = sqlc.narg(archived))
   AND (CAST(sqlc.narg(completed) AS INTEGER) IS NULL OR pi.completed = sqlc.narg(completed))
   AND (CAST(sqlc.narg(repo) AS TEXT) IS NULL

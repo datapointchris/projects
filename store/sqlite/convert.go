@@ -138,6 +138,18 @@ func idsAsJSON(ids []string) (string, error) {
 	return string(encoded), nil
 }
 
+// idFilterAsJSON is idsAsJSON for a filter, where a nil list is NULL and narrows nothing.
+func idFilterAsJSON(ids []string) (sql.NullString, error) {
+	if ids == nil {
+		return sql.NullString{}, nil
+	}
+	encoded, err := idsAsJSON(ids)
+	if err != nil {
+		return sql.NullString{}, err
+	}
+	return sql.NullString{String: encoded, Valid: true}, nil
+}
+
 func boolToInt64(b bool) int64 {
 	if b {
 		return 1

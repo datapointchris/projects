@@ -119,6 +119,7 @@ func isoInstant(t time.Time) string {
 func itemQueryOf(filter model.ItemFilter) store.ItemQuery {
 	no, yes := false, true
 	query := store.ItemQuery{
+		IDs:             filter.IDs,
 		Repo:            filter.Repo,
 		CompletedFrom:   filter.Since,
 		CompletedBefore: filter.Until,
@@ -135,9 +136,9 @@ func itemQueryOf(filter model.ItemFilter) store.ItemQuery {
 	return query
 }
 
-// ListItems answers the items a filter keeps, newest first, each carrying what is
-// filed against it.
-func (s *Service) ListItems(filter model.ItemFilter) ([]model.ProjectItemDetail, error) {
+// ListItemDetails answers the items a filter keeps, newest first, each carrying what
+// is filed against it.
+func (s *Service) ListItemDetails(filter model.ItemFilter) ([]model.ProjectItemDetail, error) {
 	if err := refuseBadItemFilter(filter); err != nil {
 		return nil, err
 	}
@@ -147,15 +148,15 @@ func (s *Service) ListItems(filter model.ItemFilter) ([]model.ProjectItemDetail,
 	if err != nil {
 		return nil, fmt.Errorf("listing items: %w", err)
 	}
-	if query == (store.ItemQuery{}) {
+	if query.KeepsEverything() {
 		return s.withTheWholeStoreFiled(ctx, items)
 	}
 	return s.withEverythingFiled(ctx, items)
 }
 
-// ListProjectItems scopes a filter to one project, in project order. A scope
-// selects which rows come back and not which states, so the filter means what it
-// means in ListItems.
+// ListProjectItems scopes a filter to one project, in project order, each item
+// carrying what is filed against it. A scope selects which rows come back and not
+// which states, so the filter means what it means in ListItemDetails.
 func (s *Service) ListProjectItems(projectRef string, filter model.ItemFilter) ([]model.ProjectItemInProject, error) {
 	ctx := s.ctx()
 	project, err := resolveProject(ctx, s.store, projectRef)
@@ -165,15 +166,31 @@ func (s *Service) ListProjectItems(projectRef string, filter model.ItemFilter) (
 	if err := refuseBadItemFilter(filter); err != nil {
 		return nil, err
 	}
-	items, err := s.store.ListItemsInProject(ctx, project.ID, itemQueryOf(filter))
+	return s.filedItemsInProject(ctx, project.ID, itemQueryOf(filter))
+}
+
+// ListItemsByProject is ListProjectItems without the archived items, which no item
+// status names alone, so the store is asked for the column.
+func (s *Service) ListItemsByProject(projectRef string) ([]model.ProjectItemInProject, error) {
+	ctx := s.ctx()
+	project, err := resolveProject(ctx, s.store, projectRef)
+	if err != nil {
+		return nil, err
+	}
+	unarchived := false
+	return s.filedItemsInProject(ctx, project.ID, store.ItemQuery{Archived: &unarchived})
+}
+
+func (s *Service) filedItemsInProject(ctx context.Context, projectID string, query store.ItemQuery) ([]model.ProjectItemInProject, error) {
+	items, err := s.store.ListItemsInProject(ctx, projectID, query)
 	if err != nil {
 		return nil, fmt.Errorf("listing items in project: %w", err)
 	}
-	return items, nil
+	return s.withEverythingFiledInProject(ctx, items)
 }
 
-// ListBlockedItems is ListBlocked narrowed to a repo, each item carrying what is
-// filed against it.
+// ListBlockedItems is every open, unarchived item with an incomplete blocker, narrowed
+// to a repo, each item carrying what is filed against it.
 func (s *Service) ListBlockedItems(repo *string) ([]model.ProjectItemDetail, error) {
 	ctx := s.ctx()
 	items, err := s.store.ListBlockedItems(ctx, repo)
@@ -269,6 +286,24 @@ func (s *Service) withEverythingFiled(ctx context.Context, items []model.Project
 		return nil, fmt.Errorf("listing projects: %w", err)
 	}
 	return filedAgainst(items, filedRows{projects: projects, memberships: memberships, dependencies: dependencies, tasks: tasks}), nil
+}
+
+// withEverythingFiledInProject is withEverythingFiled for items as one project holds
+// them.
+func (s *Service) withEverythingFiledInProject(ctx context.Context, items []model.ProjectItemInProject) ([]model.ProjectItemInProject, error) {
+	plain := make([]model.ProjectItem, len(items))
+	for i, item := range items {
+		plain[i] = item.ProjectItem
+	}
+	filed, err := s.withEverythingFiled(ctx, plain)
+	if err != nil {
+		return nil, err
+	}
+	for i, detail := range filed {
+		items[i].Projects, items[i].Memberships = detail.Projects, detail.Memberships
+		items[i].DependencyIDs, items[i].Tasks = detail.DependencyIDs, detail.Tasks
+	}
+	return items, nil
 }
 
 func filedAgainst(items []model.ProjectItem, rows filedRows) []model.ProjectItemDetail {

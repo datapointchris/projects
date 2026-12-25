@@ -446,23 +446,6 @@ func (s *Service) ReorderProject(ref string, newPosition int) error {
 
 // --- Items ---
 
-func (s *Service) ListAllItemsIncludingArchived() ([]model.ProjectItem, error) {
-	items, err := s.store.ListItems(s.ctx(), store.ItemQuery{})
-	if err != nil {
-		return nil, fmt.Errorf("listing all items: %w", err)
-	}
-	return items, nil
-}
-
-// ListItemsByProject is ListProjectItems without the archived items, in project order.
-func (s *Service) ListItemsByProject(projectRef string) ([]model.ProjectItemInProject, error) {
-	items, err := s.ListProjectItems(projectRef, model.ItemFilter{Status: model.StatusAll})
-	if err != nil {
-		return nil, err
-	}
-	return model.WithoutArchived(items), nil
-}
-
 // GetItem answers an item with everything filed against it.
 func (s *Service) GetItem(ref string) (*model.ProjectItemDetail, error) {
 	ctx := s.ctx()
@@ -789,23 +772,22 @@ func (s *Service) ReorderItem(itemRef, projectRef string, newPosition int) error
 	})
 }
 
-// GetItemInProject answers an item as its project sees it.
+// GetItemInProject answers an item as its project sees it, with everything filed
+// against it.
 func (s *Service) GetItemInProject(itemRef, projectRef string) (*model.ProjectItemInProject, error) {
 	ctx := s.ctx()
 	item, membership, err := resolveMembership(ctx, s.store, itemRef, projectRef)
 	if err != nil {
 		return nil, err
 	}
-	held, err := s.store.ListItemsInProject(ctx, membership.ProjectID, store.ItemQuery{})
+	held, err := s.filedItemsInProject(ctx, membership.ProjectID, store.ItemQuery{IDs: []string{item.ID}})
 	if err != nil {
-		return nil, fmt.Errorf("listing the project's items: %w", err)
+		return nil, err
 	}
-	for _, candidate := range held {
-		if candidate.ID == item.ID {
-			return &candidate, nil
-		}
+	if len(held) == 0 {
+		return nil, refuse(model.ErrNotFound, "Item %s is not in project %s", itemHandle(item), projectRef)
 	}
-	return nil, refuse(model.ErrNotFound, "Item %s is not in project %s", itemHandle(item), projectRef)
+	return &held[0], nil
 }
 
 // --- Multi-project membership ---
@@ -949,31 +931,7 @@ func (s *Service) GetBlockers(itemRef string) ([]model.ProjectItem, error) {
 	return unfinishedDependencies(ctx, s.store, item.ID)
 }
 
-func (s *Service) ListDependencies() ([]model.Dependency, error) {
-	deps, err := s.store.ListAllDependencies(s.ctx())
-	if err != nil {
-		return nil, fmt.Errorf("listing dependencies: %w", err)
-	}
-	return deps, nil
-}
-
-func (s *Service) ListMemberships() ([]model.Membership, error) {
-	memberships, err := s.store.ListAllMemberships(s.ctx())
-	if err != nil {
-		return nil, fmt.Errorf("listing memberships: %w", err)
-	}
-	return memberships, nil
-}
-
 // --- Tasks ---
-
-func (s *Service) ListAllTasks() ([]model.ProjectItemTask, error) {
-	tasks, err := s.store.ListAllTasks(s.ctx())
-	if err != nil {
-		return nil, fmt.Errorf("listing tasks: %w", err)
-	}
-	return tasks, nil
-}
 
 func (s *Service) ListTasks(itemRef string) ([]model.ProjectItemTask, error) {
 	ctx := s.ctx()
@@ -1097,14 +1055,6 @@ func (s *Service) DeleteTask(itemRef, taskID string) error {
 }
 
 // --- Filters ---
-
-func (s *Service) ListBlocked() ([]model.ProjectItem, error) {
-	items, err := s.store.ListBlockedItems(s.ctx(), nil)
-	if err != nil {
-		return nil, fmt.Errorf("listing blocked: %w", err)
-	}
-	return items, nil
-}
 
 // ListArchived is ListProjectItems for the archived items, most recently updated first.
 func (s *Service) ListArchived(projectRef string) ([]model.ProjectItemInProject, error) {

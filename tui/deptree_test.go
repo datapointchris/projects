@@ -17,7 +17,7 @@ import (
 // the backend directly, which is the only way to arrange a chain.
 func itemIDByTitle(t *testing.T, app *App, title string) string {
 	t.Helper()
-	items, err := app.backend.ListAllItemsIncludingArchived()
+	items, err := app.backend.ListItemDetails(model.ItemFilter{Status: model.StatusAll})
 	if err != nil {
 		t.Fatalf("listing items: %v", err)
 	}

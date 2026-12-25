@@ -61,6 +61,9 @@ func WriterFrom(ctx context.Context) Writer {
 // the rows that its caller keeps. A nil field narrows nothing. The service decides
 // what each item status means in these columns.
 type ItemQuery struct {
+	// IDs nil keeps every item, and any other list, an empty one included, only the
+	// items it names.
+	IDs       []string
 	Archived  *bool
 	Completed *bool
 	// Repo nil keeps every item, an empty name the untagged ones, and any other
@@ -71,6 +74,12 @@ type ItemQuery struct {
 	CompletedFrom   *time.Time
 	CompletedBefore *time.Time
 	Limit           *int
+}
+
+// KeepsEverything reports a query that narrows nothing.
+func (q ItemQuery) KeepsEverything() bool {
+	return q.IDs == nil && q.Archived == nil && q.Completed == nil && q.Repo == nil &&
+		q.CompletedFrom == nil && q.CompletedBefore == nil && q.Limit == nil
 }
 
 // ProjectQuery narrows a read of projects, so the store answers only the rows that

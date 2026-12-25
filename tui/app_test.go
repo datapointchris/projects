@@ -304,7 +304,7 @@ func TestItemRowShowsTheNumber(t *testing.T) {
 
 	view := app.screen()
 
-	items, err := app.backend.ListAllItemsIncludingArchived()
+	items, err := app.backend.ListItemDetails(model.ItemFilter{Status: model.StatusAll})
 	if err != nil {
 		t.Fatalf("listing items: %v", err)
 	}

@@ -737,17 +737,20 @@ func (q *Queries) ListDependencyItems(ctx context.Context, itemID string) ([]Pro
 }
 
 const listItems = `-- name: ListItems :many
-SELECT id, number, title, notes, repo, completed, completed_at, archived, created_at, updated_at FROM project_items
-WHERE (CAST(?1 AS INTEGER) IS NULL OR archived = ?1)
-  AND (CAST(?2 AS INTEGER) IS NULL OR completed = ?2)
+WITH wanted AS (SELECT CAST(?7 AS TEXT) AS ids)
+SELECT pi.id, pi.number, pi.title, pi.notes, pi.repo, pi.completed, pi.completed_at, pi.archived, pi.created_at, pi.updated_at FROM project_items pi
+WHERE ((SELECT w.ids FROM wanted w) IS NULL
+       OR pi.id IN (SELECT j.value FROM wanted w, json_each(w.ids) j))
+  AND (CAST(?1 AS INTEGER) IS NULL OR pi.archived = ?1)
+  AND (CAST(?2 AS INTEGER) IS NULL OR pi.completed = ?2)
   AND (CAST(?3 AS TEXT) IS NULL
-       OR (?3 = '' AND repo IS NULL)
-       OR (?3 <> '' AND repo = ?3))
+       OR (?3 = '' AND pi.repo IS NULL)
+       OR (?3 <> '' AND pi.repo = ?3))
   AND (CAST(?4 AS TEXT) IS NULL
-       OR julianday(completed_at) >= julianday(?4))
+       OR julianday(pi.completed_at) >= julianday(?4))
   AND (CAST(?5 AS TEXT) IS NULL
-       OR julianday(completed_at) < julianday(?5))
-ORDER BY created_at DESC, id ASC
+       OR julianday(pi.completed_at) < julianday(?5))
+ORDER BY pi.created_at DESC, pi.id ASC
 LIMIT CAST(coalesce(?6, -1) AS INTEGER)
 `
 
@@ -758,12 +761,16 @@ type ListItemsParams struct {
 	CompletedFrom   sql.NullString
 	CompletedBefore sql.NullString
 	RowLimit        sql.NullInt64
+	Ids             sql.NullString
 }
 
 // The narrowing in ListItems and ListItemsInProject is store.ItemQuery's: a null
-// argument narrows nothing. An empty repo asks for the untagged items. completed_at
-// is text in more than one format, so the window compares the instants julianday
-// reads from it rather than the text.
+// argument narrows nothing. An empty repo asks for the untagged items. The ids are a
+// JSON array, bound through a CTE because sqlc leaves an argument inside json_each(...)
+// unbound, and an empty array keeps no item. Each subquery reads the CTE itself rather
+// than a column of the outer row, so SQLite builds the id list once instead of parsing
+// the JSON again for every item. completed_at is text in more than one format, so the
+// window compares the instants julianday reads from it rather than the text.
 func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]ProjectItem, error) {
 	rows, err := q.db.QueryContext(ctx, listItems,
 		arg.Archived,
@@ -772,6 +779,7 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]Project
 		arg.CompletedFrom,
 		arg.CompletedBefore,
 		arg.RowLimit,
+		arg.Ids,
 	)
 	if err != nil {
 		return nil, err
@@ -806,11 +814,14 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]Project
 }
 
 const listItemsInProject = `-- name: ListItemsInProject :many
+WITH wanted AS (SELECT CAST(?8 AS TEXT) AS ids)
 SELECT pi.id, pi.number, pi.title, pi.notes, pi.repo, pi.completed, pi.completed_at, pi.archived, pi.created_at, pi.updated_at, m.position AS membership_position,
     (SELECT COUNT(*) FROM project_item_memberships m2 WHERE m2.item_id = pi.id) AS project_count
 FROM project_items pi
 INNER JOIN project_item_memberships m ON pi.id = m.item_id
 WHERE m.project_id = ?1
+  AND ((SELECT w.ids FROM wanted w) IS NULL
+       OR pi.id IN (SELECT j.value FROM wanted w, json_each(w.ids) j))
   AND (CAST(?2 AS INTEGER) IS NULL OR pi.archived = ?2)
   AND (CAST(?3 AS INTEGER) IS NULL OR pi.completed = ?3)
   AND (CAST(?4 AS TEXT) IS NULL
@@ -832,6 +843,7 @@ type ListItemsInProjectParams struct {
 	CompletedFrom   sql.NullString
 	CompletedBefore sql.NullString
 	RowLimit        sql.NullInt64
+	Ids             sql.NullString
 }
 
 type ListItemsInProjectRow struct {
@@ -858,6 +870,7 @@ func (q *Queries) ListItemsInProject(ctx context.Context, arg ListItemsInProject
 		arg.CompletedFrom,
 		arg.CompletedBefore,
 		arg.RowLimit,
+		arg.Ids,
 	)
 	if err != nil {
 		return nil, err

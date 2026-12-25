@@ -60,11 +60,16 @@ type ProjectItemDetail struct {
 }
 
 // ProjectItemInProject is a ProjectItem as seen within a specific project context,
-// including its position within that project.
+// including its position within that project, with everything filed against it as
+// ProjectItemDetail carries it.
 type ProjectItemInProject struct {
 	ProjectItem
-	Position     int `json:"position"`
-	ProjectCount int `json:"project_count,omitempty"`
+	Position      int               `json:"position"`
+	ProjectCount  int               `json:"project_count,omitempty"`
+	Projects      []Project         `json:"projects"`
+	Memberships   []Membership      `json:"memberships,omitempty"`
+	DependencyIDs []string          `json:"dependency_ids"`
+	Tasks         []ProjectItemTask `json:"tasks"`
 }
 
 func (i ProjectItem) archived() bool { return i.Archived }
@@ -83,8 +88,10 @@ func SortArchivedForBoard(items []ProjectItemInProject) {
 // ItemFilter narrows a list of items. Status is an item status or StatusAll. An
 // empty Repo keeps the untagged items, and a nil one keeps every item. Since and
 // Until bound CompletedAt, half-open, and an item with none is outside any
-// window. A nil Limit caps nothing, and zero returns no rows.
+// window. A nil Limit caps nothing, and zero returns no rows. A nil IDs keeps every
+// item, and any other list, an empty one included, only the items it names.
 type ItemFilter struct {
+	IDs    []string
 	Status string
 	Repo   *string
 	Since  *time.Time

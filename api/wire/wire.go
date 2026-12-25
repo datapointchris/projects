@@ -207,13 +207,18 @@ func NewProjectItemDetail(d model.ProjectItemDetail) ProjectItemDetail {
 	}
 }
 
-// ProjectItemInProject is an item as one project holds it. ProjectCount is how many
-// projects hold it, which is what a client needs to refuse removing it from its
-// last one before asking.
+// ProjectItemInProject is an item as one project holds it, with what is filed
+// against it as ProjectItem carries it, so a client drawing one project needs no
+// read of the whole store. ProjectCount is how many projects hold it, which is what
+// a client needs to refuse removing it from its last one before asking.
 type ProjectItemInProject struct {
 	ProjectItemFields
-	Position     int `json:"position"`
-	ProjectCount int `json:"project_count"`
+	Position      int                     `json:"position"`
+	ProjectCount  int                     `json:"project_count"`
+	Projects      []Project               `json:"projects"`
+	Memberships   []ProjectItemMembership `json:"memberships"`
+	DependencyIDs []string                `json:"dependency_ids"`
+	Tasks         []ProjectItemTask       `json:"tasks"`
 }
 
 // NewProjectItemInProject is the wire form of an item as one project holds it.
@@ -222,6 +227,10 @@ func NewProjectItemInProject(i model.ProjectItemInProject) ProjectItemInProject 
 		ProjectItemFields: NewProjectItemFields(i.ProjectItem),
 		Position:          i.Position,
 		ProjectCount:      i.ProjectCount,
+		Projects:          Map(i.Projects, NewProject),
+		Memberships:       Map(i.Memberships, newProjectItemMembership),
+		DependencyIDs:     nonNil(i.DependencyIDs),
+		Tasks:             Map(i.Tasks, NewProjectItemTask),
 	}
 }
 

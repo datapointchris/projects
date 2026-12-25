@@ -34,7 +34,8 @@ func TestTheCommandsAnswerTheSameInBothModes(t *testing.T) {
 			if mode == "api" {
 				served := filepath.Join(t.TempDir(), "served.db")
 				seedFixtureDatabase(t, served)
-				writeAPIConfig(t, dir, serveOverHTTP(t, served))
+				api, _ := serveOverHTTP(t, served)
+				writeAPIConfig(t, dir, api)
 			} else {
 				seedFixtureDatabase(t, filepath.Join(dir, "projects.db"))
 			}
