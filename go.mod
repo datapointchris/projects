@@ -14,7 +14,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.9
 	github.com/datapointchris/goapiauth v0.2.0
 	github.com/datapointchris/gobrowserlogin v0.2.0
-	github.com/datapointchris/goclikit v0.9.0
+	github.com/datapointchris/goclikit v0.10.0
 	github.com/datapointchris/goclilogin v0.10.0
 	github.com/datapointchris/goselfupdate v0.11.0
 	github.com/datapointchris/gotermboard v0.81.2-0.20261222013051-b4a9fb9a6def

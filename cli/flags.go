@@ -3,13 +3,13 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/datapointchris/goclikit"
+	"github.com/datapointchris/goclikit/timewindow"
 	"github.com/spf13/cobra"
 
 	"github.com/datapointchris/projects/model"
@@ -164,18 +164,10 @@ func argumentBelongsTo(flag, purpose string) cobra.PositionalArgs {
 	}
 }
 
-// windowForms is what --since and --until each take.
-const windowForms = "a span back from now (30m, 12h, 7d, 2w), a day (2026-10-01) or an RFC 3339 instant"
-
 const dayLayout = "2006-01-02"
 
-var (
-	windowSpan      = regexp.MustCompile(`^(\d+)([smhdw])$`)
-	windowMonthSpan = regexp.MustCompile(`^\d+(mo|M|y|Y)$`)
-)
-
 func addWindowFlags(cmd *cobra.Command, rows string) {
-	cmd.Flags().String("since", "", fmt.Sprintf("Only %s at or after this: %s", rows, windowForms))
+	cmd.Flags().String("since", "", fmt.Sprintf("Only %s at or after this: %s", rows, timewindow.Forms))
 	cmd.Flags().String("until", "", fmt.Sprintf("Only %s before this; a day includes all of it", rows))
 }
 
@@ -183,57 +175,15 @@ func addWindowFlags(cmd *cobra.Command, rows string) {
 func readWindow(cmd *cobra.Command) (since, until *time.Time, err error) {
 	sinceFlag, _ := cmd.Flags().GetString("since")
 	untilFlag, _ := cmd.Flags().GetString("until")
-	now := time.Now()
-	if sinceFlag != "" {
-		bound, err := resolveBound(sinceFlag, false, now, time.Local)
-		if err != nil {
-			return nil, nil, goclikit.UsageError(fmt.Errorf("--since %q: %w", sinceFlag, err))
-		}
-		since = &bound
+	window, err := timewindow.Parse(sinceFlag, untilFlag, time.Now())
+	if err != nil {
+		return nil, nil, goclikit.UsageError(err)
 	}
-	if untilFlag != "" {
-		bound, err := resolveBound(untilFlag, true, now, time.Local)
-		if err != nil {
-			return nil, nil, goclikit.UsageError(fmt.Errorf("--until %q: %w", untilFlag, err))
-		}
-		until = &bound
+	if !window.Since.IsZero() {
+		since = &window.Since
+	}
+	if !window.Until.IsZero() {
+		until = &window.Until
 	}
 	return since, until, nil
-}
-
-// resolveBound reads one bound as an instant. Days and weeks step the calendar,
-// and a day is its first instant on --since and the next day's on --until, so the
-// whole day is inside the window.
-func resolveBound(value string, until bool, now time.Time, loc *time.Location) (time.Time, error) {
-	if m := windowSpan.FindStringSubmatch(value); m != nil {
-		n, err := strconv.Atoi(m[1])
-		if err != nil {
-			return time.Time{}, err
-		}
-		switch m[2] {
-		case "s":
-			return now.Add(-time.Duration(n) * time.Second), nil
-		case "m":
-			return now.Add(-time.Duration(n) * time.Minute), nil
-		case "h":
-			return now.Add(-time.Duration(n) * time.Hour), nil
-		case "d":
-			return now.AddDate(0, 0, -n), nil
-		default:
-			return now.AddDate(0, 0, -7*n), nil
-		}
-	}
-	if windowMonthSpan.MatchString(value) {
-		return time.Time{}, errors.New("a month or a year has no fixed length; write weeks (26w) or a day")
-	}
-	if day, err := time.ParseInLocation(dayLayout, value, loc); err == nil {
-		if until {
-			return time.Date(day.Year(), day.Month(), day.Day()+1, 0, 0, 0, 0, loc), nil
-		}
-		return day, nil
-	}
-	if at, err := time.Parse(time.RFC3339, value); err == nil {
-		return at, nil
-	}
-	return time.Time{}, fmt.Errorf("want %s", windowForms)
 }
