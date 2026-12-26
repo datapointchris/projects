@@ -87,8 +87,8 @@ github.com/datapointchris/gobrowserlogin v0.2.0 h1:rJ8MlbL//Xvy8uJbjXR8Hy/57nyaM
 github.com/datapointchris/gobrowserlogin v0.2.0/go.mod h1:wfN8b/nONCpCdrZH2S15bNNK6YSqtVjpxgeQanY5Yw8=
 github.com/datapointchris/goclikit v0.10.0 h1:Ekg2lkXIIQ19HD5lLoCh2Lww5J7o9DCVzHV/LN8i/hI=
 github.com/datapointchris/goclikit v0.10.0/go.mod h1:isyjzdo3mu7O+cYNkFs9EP8AkMAVU8UPcYN+qNV6y2o=
-github.com/datapointchris/goclilogin v0.10.0 h1:ZAPgTNAYa5HJmrZhSz9v1JZllyk2Z2gjAAV7fPxfo9Y=
-github.com/datapointchris/goclilogin v0.10.0/go.mod h1:v5c/6tsdaSJWZTvdAmFWBn9IIj6L7vwYiz5LwS/Fdic=
+github.com/datapointchris/goclilogin v0.12.1 h1:dIiys1rP0fM1rBs3u4wQqKEClyjYqcTlUDVyLPtdzWs=
+github.com/datapointchris/goclilogin v0.12.1/go.mod h1:G/UIDJTiz7SLIOedogaHf2BefPKF6T3Kt/OmwCvX+MU=
 github.com/datapointchris/goselfupdate v0.11.0 h1:aUJ27Cm9ZNGMfC7+kKChBsnm8offBE99wwUa10lFo2w=
 github.com/datapointchris/goselfupdate v0.11.0/go.mod h1:YcgyvM+wH6nh9zo9xioUqTHeH5HTYeCHevv4U+G7INc=
 github.com/datapointchris/gotermboard v0.81.2-0.20261222013051-b4a9fb9a6def h1:aIOzeLEnVL9kv1U6EN9xei4fAqSfIP1uX1aHIHEvt30=

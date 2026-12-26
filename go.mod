@@ -15,7 +15,7 @@ require (
 	github.com/datapointchris/goapiauth v0.2.0
 	github.com/datapointchris/gobrowserlogin v0.2.0
 	github.com/datapointchris/goclikit v0.10.0
-	github.com/datapointchris/goclilogin v0.10.0
+	github.com/datapointchris/goclilogin v0.12.1
 	github.com/datapointchris/goselfupdate v0.11.0
 	github.com/datapointchris/gotermboard v0.81.2-0.20261222013051-b4a9fb9a6def
 	github.com/datapointchris/gotermstyle v0.7.1-0.20261222010403-c8720d4f6649
