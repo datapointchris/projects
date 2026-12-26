@@ -26,10 +26,10 @@ func TestAProjectOfferedWithoutItsControlsResolvesToItsStoredName(t *testing.T) 
 
 // A title too long for the terminal is cut, and every other cell stays whole, so
 // a row fits on one line with its number at the end.
-func TestALongTitleIsCutToTheTerminalWidthAndTheIDStaysWhole(t *testing.T) {
+func TestALongTitleIsCutToTheTerminalWidthAndTheNumberStaysWhole(t *testing.T) {
 	long := strings.Repeat("Make the long title wrap past every column ", 3)
 	rows := [][]string{
-		{"STATUS", "TITLE", "ID"},
+		{"STATUS", "TITLE", "NUMBER"},
 		{"open", "Short", "12"},
 		{"completed", long, "1234"},
 	}

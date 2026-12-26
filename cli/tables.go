@@ -165,7 +165,7 @@ func printProjectItemsTable(out io.Writer, items []wire.ProjectItemInProject) {
 		_, _ = fmt.Fprintln(out, "No items.")
 		return
 	}
-	rows := [][]string{{"  #", "STATUS", "TITLE", "ID"}}
+	rows := [][]string{{"  #", "STATUS", "TITLE", "NUMBER"}}
 	for _, it := range items {
 		rows = append(rows, []string{"  " + strconv.Itoa(it.Position), it.Status, it.Title, model.ItemHandle(it.Number, it.ID)})
 	}
@@ -177,7 +177,7 @@ func printItemsTable(out io.Writer, items []wire.ProjectItem) {
 		_, _ = fmt.Fprintln(out, "No items.")
 		return
 	}
-	rows := [][]string{{"STATUS", "TITLE", "ID"}}
+	rows := [][]string{{"STATUS", "TITLE", "NUMBER"}}
 	for _, it := range items {
 		rows = append(rows, []string{it.Status, it.Title, model.ItemHandle(it.Number, it.ID)})
 	}
@@ -187,7 +187,7 @@ func printItemsTable(out io.Writer, items []wire.ProjectItem) {
 // printQueueTable is the focus project's queue. Every row is open and in the one
 // project named above it, so neither a status nor a project column is printed.
 func printQueueTable(out io.Writer, items []wire.ProjectItem) {
-	rows := [][]string{{"TITLE", "ID"}}
+	rows := [][]string{{"TITLE", "NUMBER"}}
 	for _, it := range items {
 		rows = append(rows, []string{it.Title, model.ItemHandle(it.Number, it.ID)})
 	}
@@ -196,7 +196,7 @@ func printQueueTable(out io.Writer, items []wire.ProjectItem) {
 
 func printItemDetail(out io.Writer, d wire.ProjectItemDetail, tasks []wire.ProjectItemTask, blockers []wire.ProjectItem) {
 	printText(out, "%s\n", d.Title)
-	printText(out, "  id:       %s\n", model.ItemHandle(d.Number, d.ID))
+	printText(out, "  number:   %s\n", model.ItemHandle(d.Number, d.ID))
 	printText(out, "  status:   %s\n", d.Status)
 	if r := text(d.Repo); r != "" {
 		printText(out, "  repo:     %s\n", r)
