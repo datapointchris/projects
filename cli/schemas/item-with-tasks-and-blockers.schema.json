@@ -21,6 +21,8 @@
     "projects",
     "memberships",
     "dependency_ids",
+    "blocker_ids",
+    "blocked",
     "depends_on",
     "tasks",
     "blockers"
@@ -104,6 +106,18 @@
         "type": "string",
         "format": "uuid"
       }
+    },
+    "blocker_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "description": "The dependencies the item waits on: each one not yet completed, archived or not."
+    },
+    "blocked": {
+      "type": "boolean",
+      "description": "Whether the item is open and unarchived and waits on something, the rule /project-items/blocked lists by."
     },
     "depends_on": {
       "type": "array",
@@ -304,6 +318,8 @@
         "projects",
         "memberships",
         "dependency_ids",
+        "blocker_ids",
+        "blocked",
         "tasks"
       ],
       "properties": {
@@ -380,6 +396,18 @@
             "type": "string",
             "format": "uuid"
           }
+        },
+        "blocker_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "The dependencies the item waits on: each one not yet completed, archived or not."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Whether the item is open and unarchived and waits on something, the rule /project-items/blocked lists by."
         },
         "tasks": {
           "type": "array",

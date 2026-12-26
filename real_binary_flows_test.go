@@ -4,9 +4,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/datapointchris/tuidrive"
@@ -54,10 +58,13 @@ func TestRealBinaryFlows(t *testing.T) {
 	} {
 		t.Run(flow.name, func(t *testing.T) {
 			dir := t.TempDir()
+			var requests *servedRequests
 			if flow.api {
 				served := filepath.Join(t.TempDir(), "served.db")
 				seedFixtureDatabase(t, served)
-				writeAPIConfig(t, dir, serveOverHTTP(t, served))
+				var api string
+				api, requests = serveOverHTTP(t, served)
+				writeAPIConfig(t, dir, api)
 			} else {
 				seedFixtureDatabase(t, filepath.Join(dir, "projects.db"))
 			}
@@ -77,14 +84,61 @@ func TestRealBinaryFlows(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(dir, "projects.db")); flow.api && err == nil {
 				t.Error("API mode opened a database")
 			}
+			if flow.api {
+				readsOneProjectPerRefresh(t, requests.answered())
+			}
 		})
 	}
+}
+
+// readsOneProjectPerRefresh holds a project's refresh to its rows and the blockers outside
+// them: three reads at most, and none of the whole store. The refresh counted follows the
+// item create, and starts with the project pane's own read, which it leaves out.
+func readsOneProjectPerRefresh(t *testing.T, requests []servedRequest) {
+	t.Helper()
+	for _, r := range requests {
+		if r.method == http.MethodGet && r.url.Path == "/api/v1/project-items" && !r.url.Query().Has("id") {
+			t.Errorf("the board read the whole store: GET %s", r.url.RequestURI())
+		}
+	}
+	created := slices.IndexFunc(requests, func(r servedRequest) bool {
+		return r.method == http.MethodPost && r.url.Path == "/api/v1/project-items"
+	})
+	if created < 0 {
+		t.Fatal("the flow created no item")
+	}
+	var refresh []string
+	for _, r := range requests[created+1:] {
+		if r.url.Path != "/api/v1/projects" {
+			refresh = append(refresh, r.method+" "+r.url.RequestURI())
+		}
+	}
+	if len(refresh) == 0 || len(refresh) > 3 {
+		t.Errorf("one project's refresh sent %d requests, want 1 to 3: %q", len(refresh), refresh)
+	}
+}
+
+// servedRequests is every request the API answered, in the order they arrived.
+type servedRequests struct {
+	mu   sync.Mutex
+	seen []servedRequest
+}
+
+type servedRequest struct {
+	method string
+	url    *url.URL
+}
+
+func (s *servedRequests) answered() []servedRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.seen)
 }
 
 // serveOverHTTP is the API's own routes over the database at path, reached the
 // way a deployed API is. It checks no token, as the API behind a proxy that
 // already did.
-func serveOverHTTP(t *testing.T, path string) string {
+func serveOverHTTP(t *testing.T, path string) (string, *servedRequests) {
 	ctx := t.Context()
 	t.Helper()
 	database, err := sqlite.Open(ctx, path)
@@ -93,9 +147,16 @@ func serveOverHTTP(t *testing.T, path string) string {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	server := httptest.NewServer(routes.New(cli.LocalService(database, ""), quiet, "v0.0.0-test"))
+	api := routes.New(cli.LocalService(database, ""), quiet, "v0.0.0-test")
+	requests := &servedRequests{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.mu.Lock()
+		requests.seen = append(requests.seen, servedRequest{method: r.Method, url: r.URL})
+		requests.mu.Unlock()
+		api.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
-	return server.URL
+	return server.URL, requests
 }
 
 // writeAPIConfig puts the program in API mode, with a token_command standing in

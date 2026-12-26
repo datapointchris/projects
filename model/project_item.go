@@ -48,23 +48,35 @@ func (i ProjectItem) Status() string {
 
 // ProjectItemDetail is a ProjectItem with everything filed against it.
 //
-// DependencyIDs and Tasks hold an empty slice rather than nil where an item has
-// none, so the API answers `[]` for them.
+// DependencyIDs, BlockerIDs and Tasks hold an empty slice rather than nil where an
+// item has none, so the API answers `[]` for them. BlockerIDs is what the item waits
+// on, the dependencies GetBlockers answers. Blocked is whether ListBlockedItems lists
+// the item. The service decides both, so a client reads them rather than working
+// them out from the dependencies.
 type ProjectItemDetail struct {
 	ProjectItem
 	Projects      []Project         `json:"projects"`
 	Memberships   []Membership      `json:"memberships,omitempty"`
 	DependencyIDs []string          `json:"dependency_ids"`
+	BlockerIDs    []string          `json:"blocker_ids"`
+	Blocked       bool              `json:"blocked"`
 	DependsOn     []ProjectItem     `json:"depends_on,omitempty"`
 	Tasks         []ProjectItemTask `json:"tasks"`
 }
 
 // ProjectItemInProject is a ProjectItem as seen within a specific project context,
-// including its position within that project.
+// including its position within that project, with everything filed against it as
+// ProjectItemDetail carries it.
 type ProjectItemInProject struct {
 	ProjectItem
-	Position     int `json:"position"`
-	ProjectCount int `json:"project_count,omitempty"`
+	Position      int               `json:"position"`
+	ProjectCount  int               `json:"project_count,omitempty"`
+	Projects      []Project         `json:"projects"`
+	Memberships   []Membership      `json:"memberships,omitempty"`
+	DependencyIDs []string          `json:"dependency_ids"`
+	BlockerIDs    []string          `json:"blocker_ids"`
+	Blocked       bool              `json:"blocked"`
+	Tasks         []ProjectItemTask `json:"tasks"`
 }
 
 func (i ProjectItem) archived() bool { return i.Archived }
@@ -83,8 +95,10 @@ func SortArchivedForBoard(items []ProjectItemInProject) {
 // ItemFilter narrows a list of items. Status is an item status or StatusAll. An
 // empty Repo keeps the untagged items, and a nil one keeps every item. Since and
 // Until bound CompletedAt, half-open, and an item with none is outside any
-// window. A nil Limit caps nothing, and zero returns no rows.
+// window. A nil Limit caps nothing, and zero returns no rows. A nil IDs keeps every
+// item, and any other list, an empty one included, only the items it names.
 type ItemFilter struct {
+	IDs    []string
 	Status string
 	Repo   *string
 	Since  *time.Time

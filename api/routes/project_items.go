@@ -10,6 +10,7 @@ import (
 func (t *table) listItems(w http.ResponseWriter, r *http.Request) {
 	query := readRequestQuery(r)
 	filter := model.ItemFilter{
+		IDs:    query.uuids("id"),
 		Status: query.stringOr("status", model.ItemStatusOpen),
 		Repo:   query.optional("repo"),
 		Since:  query.instant("since"),
@@ -19,7 +20,7 @@ func (t *table) listItems(w http.ResponseWriter, r *http.Request) {
 	if refuseInvalid(w, r, query.problems) {
 		return
 	}
-	items, err := t.scoped(r).ListItems(filter)
+	items, err := t.scoped(r).ListItemDetails(filter)
 	if err != nil {
 		t.fail(w, r, err)
 		return

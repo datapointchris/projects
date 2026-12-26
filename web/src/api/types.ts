@@ -74,6 +74,9 @@ export interface ProjectItem {
   notes?: string
   completed: boolean
   archived: boolean
+  // Whether the item is open and unarchived and waits on something, as the API decides it.
+  blocked: boolean
+  blocker_ids: string[]
   created_at: string
   updated_at: string
 }

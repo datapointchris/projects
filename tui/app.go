@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -363,56 +364,105 @@ func setProjectStatusCmd(b backend.Backend, id, status string, reason *string) t
 	}
 }
 
-// storeContents is every item, archived ones included, with every membership and every
-// dependency edge, read once. The item pane builds each project's list and each row's
-// blockers from it, so a list costs the same reads however many projects and blocked
-// rows it holds.
+// storeContents is the items a list draws, each with its projects, memberships,
+// dependency edges and tasks. A view over every project reads the whole store once, and
+// one project's refresh reads its rows and the blockers outside them, so a list costs
+// the same reads however many projects and blocked rows it holds.
 type storeContents struct {
-	items        map[string]model.ProjectItem
-	memberships  []model.Membership
-	dependencies []model.Dependency
+	items map[string]model.ProjectItemDetail
 }
 
+func newStoreContents(details []model.ProjectItemDetail) storeContents {
+	contents := storeContents{items: make(map[string]model.ProjectItemDetail, len(details))}
+	for _, detail := range details {
+		contents.items[detail.ID] = detail
+	}
+	return contents
+}
+
+// readStoreContents reads every item, archived ones included, in one read.
 func readStoreContents(b backend.Backend) (storeContents, error) {
-	items, err := b.ListAllItemsIncludingArchived()
+	every, err := b.ListItemDetails(model.ItemFilter{Status: model.StatusAll})
 	if err != nil {
 		return storeContents{}, err
 	}
-	memberships, err := b.ListMemberships()
+	for _, item := range every {
+		if err := refuseRowFromAnOlderAPI(item.ProjectItem, item.BlockerIDs); err != nil {
+			return storeContents{}, err
+		}
+	}
+	return newStoreContents(every), nil
+}
+
+// refuseRowFromAnOlderAPI refuses a row with no blocker_ids. The API sends an empty list
+// for an item that waits on nothing, so a row without the field comes from an API older
+// than the rows the board draws, and drawing it would show every item unblocked.
+func refuseRowFromAnOlderAPI(item model.ProjectItem, blockerIDs []string) error {
+	if blockerIDs != nil {
+		return nil
+	}
+	return fmt.Errorf("the API answered item %s without what it waits on, so it is older than the rows this board draws",
+		itemHandle(item))
+}
+
+// readProjectContents is one project's rows and what blocks them. The rows carry what is
+// filed against them and what they wait on, so only a blocker outside the rows is read,
+// all of them in one read by id, and none when no row waits on anything outside.
+func readProjectContents(b backend.Backend, rows []model.ProjectItemInProject) (storeContents, error) {
+	contents := newStoreContents(nil)
+	for _, row := range rows {
+		if err := refuseRowFromAnOlderAPI(row.ProjectItem, row.BlockerIDs); err != nil {
+			return storeContents{}, err
+		}
+		contents.items[row.ID] = model.ProjectItemDetail{
+			ProjectItem: row.ProjectItem, Projects: row.Projects, Memberships: row.Memberships,
+			DependencyIDs: row.DependencyIDs, BlockerIDs: row.BlockerIDs, Blocked: row.Blocked, Tasks: row.Tasks,
+		}
+	}
+	asked := make(map[string]bool)
+	for _, row := range rows {
+		for _, id := range row.BlockerIDs {
+			if _, read := contents.items[id]; !read {
+				asked[id] = true
+			}
+		}
+	}
+	if len(asked) == 0 {
+		return contents, nil
+	}
+	blockers, err := b.ListItemDetails(model.ItemFilter{IDs: slices.Sorted(maps.Keys(asked)), Status: model.StatusAll})
 	if err != nil {
 		return storeContents{}, err
 	}
-	dependencies, err := b.ListDependencies()
-	if err != nil {
-		return storeContents{}, err
+	for _, blocker := range blockers {
+		// An API that predates the id filter ignores it and answers every item.
+		if !asked[blocker.ID] {
+			return storeContents{}, fmt.Errorf("the API answered item %s to a read of %d items by id that did not name it, so it does not filter items by id",
+				itemHandle(blocker.ProjectItem), len(asked))
+		}
+		contents.items[blocker.ID] = blocker
 	}
-	byID := make(map[string]model.ProjectItem, len(items))
-	for _, item := range items {
-		byID[item.ID] = item
-	}
-	return storeContents{items: byID, memberships: memberships, dependencies: dependencies}, nil
+	return contents, nil
 }
 
 // itemsByProject is each project's items as ListItemsByProject answers them, in membership
 // position, then creation, then ID order, each counting the projects it is filed in. With
 // archived set, each list ends with its project's archived items, as ListArchived orders them.
 func (c storeContents) itemsByProject(archived bool) map[string][]model.ProjectItemInProject {
-	projectCount := make(map[string]int)
-	for _, ms := range c.memberships {
-		projectCount[ms.ItemID]++
-	}
 	open := make(map[string][]model.ProjectItemInProject)
 	shelved := make(map[string][]model.ProjectItemInProject)
-	for _, ms := range c.memberships {
-		item, ok := c.items[ms.ItemID]
-		if !ok {
-			continue
-		}
-		held := model.ProjectItemInProject{ProjectItem: item, Position: ms.Position, ProjectCount: projectCount[item.ID]}
-		if item.Archived {
-			shelved[ms.ProjectID] = append(shelved[ms.ProjectID], held)
-		} else {
-			open[ms.ProjectID] = append(open[ms.ProjectID], held)
+	for _, item := range c.items {
+		for _, ms := range item.Memberships {
+			held := model.ProjectItemInProject{
+				ProjectItem: item.ProjectItem, Position: ms.Position, ProjectCount: len(item.Memberships),
+				Projects: item.Projects, Memberships: item.Memberships, DependencyIDs: item.DependencyIDs,
+				BlockerIDs: item.BlockerIDs, Blocked: item.Blocked, Tasks: item.Tasks,
+			}
+			if item.Archived {
+				shelved[ms.ProjectID] = append(shelved[ms.ProjectID], held)
+			} else {
+				open[ms.ProjectID] = append(open[ms.ProjectID], held)
+			}
 		}
 	}
 	inProjectOrder := func(a, b model.ProjectItemInProject) int {
@@ -432,28 +482,31 @@ func (c storeContents) itemsByProject(archived bool) map[string][]model.ProjectI
 	return open
 }
 
-// blockersOf is what each listed item waits on, as GetBlockers answers it: its incomplete
-// dependencies, archived ones included, in number order.
-func (c storeContents) blockersOf(items []model.ProjectItemInProject, blocked map[string]bool) map[string][]model.ProjectItem {
-	dependsOn := make(map[string][]string)
-	for _, edge := range c.dependencies {
-		dependsOn[edge.ItemID] = append(dependsOn[edge.ItemID], edge.DependsOnID)
-	}
-	blockers := make(map[string][]model.ProjectItem)
-	for _, item := range items {
-		if !blocked[item.ID] {
-			continue
+// blockersOf is what an item waits on, as its row names it, in number order.
+func (c storeContents) blockersOf(itemID string) []model.ProjectItem {
+	var waits []model.ProjectItem
+	for _, id := range c.items[itemID].BlockerIDs {
+		if blocker, ok := c.items[id]; ok {
+			waits = append(waits, blocker.ProjectItem)
 		}
-		var waits []model.ProjectItem
-		for _, id := range dependsOn[item.ID] {
-			if dependency, ok := c.items[id]; ok && !dependency.Completed {
-				waits = append(waits, dependency)
-			}
-		}
-		slices.SortStableFunc(waits, byNumber)
-		blockers[item.ID] = waits
 	}
-	return blockers
+	slices.SortStableFunc(waits, byNumber)
+	return waits
+}
+
+// filingsOf is an item's projects, by ID and name, in membership order. A row names the
+// other projects its item is filed in, and a blocker the project it sits in.
+func (c storeContents) filingsOf(itemID string) []filing {
+	item := c.items[itemID]
+	names := make(map[string]string, len(item.Projects))
+	for _, p := range item.Projects {
+		names[p.ID] = p.Name
+	}
+	filed := make([]filing, len(item.Memberships))
+	for i, ms := range item.Memberships {
+		filed[i] = filing{projectID: ms.ProjectID, name: names[ms.ProjectID]}
+	}
+	return filed
 }
 
 // byNumber orders items by number, with an unnumbered item last.
@@ -469,48 +522,36 @@ func byNumber(a, b model.ProjectItem) int {
 	return cmp.Compare(*a.Number, *b.Number)
 }
 
-// filingsOf is every item's projects, by ID and name. A row names the other projects its
-// item is filed in, and a blocker the project it sits in.
-func filingsOf(b backend.Backend, memberships []model.Membership) (map[string][]filing, error) {
-	projects, err := b.ListProjectsByStatus(model.StatusAll)
-	if err != nil {
-		return nil, err
-	}
-	names := make(map[string]string, len(projects))
-	for _, p := range projects {
-		names[p.ID] = p.Name
-	}
-	filed := make(map[string][]filing)
-	for _, ms := range memberships {
-		filed[ms.ItemID] = append(filed[ms.ItemID], filing{projectID: ms.ProjectID, name: names[ms.ProjectID]})
-	}
-	return filed, nil
-}
-
 // listContext is what every listed item draws beside its own fields: whether it is blocked
-// and by what, where it is filed, and its tasks.
-func listContext(b backend.Backend, contents storeContents, items []model.ProjectItemInProject) (itemsMsg, error) {
-	blockedItems, err := b.ListBlocked()
-	if err != nil {
-		return itemsMsg{}, err
+// and by what, where it and its blockers are filed, and its tasks with their done and
+// total counts.
+func listContext(contents storeContents, items []model.ProjectItemInProject) itemsMsg {
+	msg := itemsMsg{
+		items: items, blocked: make(map[string]bool), blockers: make(map[string][]model.ProjectItem),
+		filings: make(map[string][]filing), taskCounts: make(map[string][2]int), itemTasks: make(map[string][]model.ProjectItemTask),
 	}
-	blockedSet := make(map[string]bool)
-	for _, bi := range blockedItems {
-		blockedSet[bi.ID] = true
+	for _, item := range items {
+		msg.filings[item.ID] = contents.filingsOf(item.ID)
+		if tasks := contents.items[item.ID].Tasks; len(tasks) > 0 {
+			done := 0
+			for _, task := range tasks {
+				if task.Completed {
+					done++
+				}
+			}
+			msg.itemTasks[item.ID] = tasks
+			msg.taskCounts[item.ID] = [2]int{done, len(tasks)}
+		}
+		if !contents.items[item.ID].Blocked {
+			continue
+		}
+		msg.blocked[item.ID] = true
+		msg.blockers[item.ID] = contents.blockersOf(item.ID)
+		for _, blocker := range msg.blockers[item.ID] {
+			msg.filings[blocker.ID] = contents.filingsOf(blocker.ID)
+		}
 	}
-	blockers := contents.blockersOf(items, blockedSet)
-	filings, err := filingsOf(b, contents.memberships)
-	if err != nil {
-		return itemsMsg{}, err
-	}
-	allTasks, taskCounts, err := taskSummary(b, items)
-	if err != nil {
-		return itemsMsg{}, err
-	}
-	return itemsMsg{
-		items: items, blocked: blockedSet, blockers: blockers, filings: filings,
-		taskCounts: taskCounts, itemTasks: allTasks,
-	}, nil
+	return msg
 }
 
 func fetchItemsCmd(b backend.Backend, projectID string, filter filterMode) tea.Cmd {
@@ -526,51 +567,16 @@ func fetchItemsCmd(b backend.Backend, projectID string, filter filterMode) tea.C
 			}
 			items = append(items, archived...)
 		}
-		contents, err := readStoreContents(b)
+		contents, err := readProjectContents(b, items)
 		if err != nil {
 			return errMsg{err}
 		}
-		msg, err := listContext(b, contents, items)
-		if err != nil {
-			return errMsg{err}
-		}
+		msg := listContext(contents, items)
 		if filter == filterBlocked {
 			msg.items = slices.DeleteFunc(msg.items, func(item model.ProjectItemInProject) bool { return !msg.blocked[item.ID] })
 		}
 		return msg
 	}
-}
-
-// taskSummary is each listed item's tasks and its done and total counts, from
-// one read of every task.
-func taskSummary(b backend.Backend, items []model.ProjectItemInProject) (
-	tasks map[string][]model.ProjectItemTask, counts map[string][2]int, err error,
-) {
-	every, err := b.ListAllTasks()
-	if err != nil {
-		return nil, nil, err
-	}
-	listed := make(map[string]bool, len(items))
-	for _, item := range items {
-		listed[item.ID] = true
-	}
-	tasks = make(map[string][]model.ProjectItemTask)
-	for _, task := range every {
-		if listed[task.ItemID] {
-			tasks[task.ItemID] = append(tasks[task.ItemID], task)
-		}
-	}
-	counts = make(map[string][2]int, len(tasks))
-	for id, held := range tasks {
-		done := 0
-		for _, task := range held {
-			if task.Completed {
-				done++
-			}
-		}
-		counts[id] = [2]int{done, len(held)}
-	}
-	return tasks, counts, nil
 }
 
 func fetchAllItemsCmd(b backend.Backend, projects []model.ProjectWithItemCount, filter filterMode) tea.Cmd {
@@ -588,10 +594,7 @@ func fetchAllItemsCmd(b backend.Backend, projects []model.ProjectWithItemCount, 
 				allItems = append(allItems, items...)
 			}
 		}
-		msg, err := listContext(b, contents, allItems)
-		if err != nil {
-			return errMsg{err}
-		}
+		msg := listContext(contents, allItems)
 		if filter == filterBlocked {
 			var kept []model.ProjectItemInProject
 			var keptGroups []allItemGroup
@@ -724,22 +727,18 @@ func fetchItemDetailCmd(b backend.Backend, itemID string, isBlocked bool, openin
 			}
 		}
 		// GetBlockers answers only the other direction, so what this item
-		// blocks is read off the whole edge list.
-		edges, err := b.ListDependencies()
+		// blocks is read off every item's edges.
+		every, err := b.ListItemDetails(model.ItemFilter{Status: model.StatusAll})
 		if err != nil {
 			return errMsg{err}
 		}
 		var dependents []model.ProjectItem
-		for _, e := range edges {
-			if e.DependsOnID != itemID {
-				continue
+		for _, candidate := range every {
+			if slices.Contains(candidate.DependencyIDs, itemID) {
+				dependents = append(dependents, candidate.ProjectItem)
 			}
-			dep, err := b.GetItem(e.ItemID)
-			if err != nil {
-				return errMsg{err}
-			}
-			dependents = append(dependents, dep.ProjectItem)
 		}
+		slices.SortStableFunc(dependents, byNumber)
 		tasks, err := b.ListTasks(itemID)
 		if err != nil {
 			return errMsg{err}

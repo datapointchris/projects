@@ -284,21 +284,23 @@ describe('useProjectsStore', () => {
 
   // --- fetchItemBlockers ---
 
-  it('fetches blockers for all items in project', async () => {
+  // Item 12 is completed and still waits on item 10, which the API does not count as blocked.
+  it('reads blockers only for the rows the API marks blocked', async () => {
     const blockerItem = { id: 10, title: 'Decide budget', completed: false, archived: false, created_at: '', updated_at: '' }
     mockApi.get.mockImplementation((url: string) => {
-      if (url === '/project-items/11/blockers') return Promise.resolve({ data: [blockerItem] })
-      if (url.includes('/blockers')) return Promise.resolve({ data: [] })
+      if (url === '/project-items/11/blockers' || url === '/project-items/12/blockers') {
+        return Promise.resolve({ data: [blockerItem] })
+      }
       return Promise.resolve({ data: [] })
     })
     const store = useProjectsStore()
-    store.items = [...testItems]
+    store.items = testItems.map((item) => ({ ...item, blocked: item.id === 11, blocker_ids: item.id === 10 ? [] : [10] }))
 
     await store.fetchItemBlockers()
 
     expect(store.itemBlockers[11]).toEqual([blockerItem])
-    expect(store.itemBlockers[10]).toBeUndefined()
     expect(store.itemBlockers[12]).toBeUndefined()
+    expect(mockApi.get).toHaveBeenCalledTimes(1)
   })
 
   // --- fetchItemDetail ---

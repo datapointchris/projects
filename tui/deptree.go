@@ -64,30 +64,28 @@ type depTreeMsg struct {
 	focusID string
 }
 
-// fetchDepTreeCmd reads the whole store in four queries. Every item is fetched
-// whatever is being drawn: an edge crosses status and project boundaries, so a
-// filtered read severs edges and splits one tree into several.
+// fetchDepTreeCmd reads the whole store in one read. Every item is fetched whatever
+// is being drawn: an edge crosses status and project boundaries, so a filtered read
+// severs edges and splits one tree into several.
 func fetchDepTreeCmd(b backend.Backend, focusID string) tea.Cmd {
 	return func() tea.Msg {
-		items, err := b.ListAllItemsIncludingArchived()
+		every, err := b.ListItemDetails(model.ItemFilter{Status: model.StatusAll})
 		if err != nil {
 			return errMsg{err}
 		}
-		deps, err := b.ListDependencies()
-		if err != nil {
-			return errMsg{err}
-		}
-		memberships, err := b.ListMemberships()
-		if err != nil {
-			return errMsg{err}
-		}
-		projects, err := b.ListProjectsByStatus(model.StatusAll)
-		if err != nil {
-			return errMsg{err}
-		}
-		names := make(map[string]string, len(projects))
-		for _, p := range projects {
-			names[p.ID] = p.Name
+		items := make([]model.ProjectItem, len(every))
+		var deps []model.Dependency
+		var memberships []model.Membership
+		names := make(map[string]string)
+		for i, detail := range every {
+			items[i] = detail.ProjectItem
+			for _, dependsOn := range detail.DependencyIDs {
+				deps = append(deps, model.Dependency{ItemID: detail.ID, DependsOnID: dependsOn})
+			}
+			memberships = append(memberships, detail.Memberships...)
+			for _, p := range detail.Projects {
+				names[p.ID] = p.Name
+			}
 		}
 		tree, lookup := graph.BuildItems(items, deps, memberships, names)
 		return depTreeMsg{tree: tree, lookup: lookup, focusID: focusID}

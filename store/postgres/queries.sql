@@ -108,12 +108,14 @@ ON CONFLICT (id) DO UPDATE SET
     position = excluded.position;
 
 -- The narrowing in ListItems and ListItemsInProject is store.ItemQuery's: a null
--- argument narrows nothing, and an empty repo asks for the untagged items.
+-- argument narrows nothing, and an empty repo asks for the untagged items. An empty id
+-- array keeps no item.
 -- name: ListItems :many
 SELECT *
 FROM project_items
 WHERE
-    (sqlc.narg(archived)::boolean IS NULL OR archived = sqlc.narg(archived)::boolean)
+    (sqlc.narg(ids)::uuid [] IS NULL OR id = ANY(sqlc.narg(ids)::uuid []))
+    AND (sqlc.narg(archived)::boolean IS NULL OR archived = sqlc.narg(archived)::boolean)
     AND (sqlc.narg(completed)::boolean IS NULL OR completed = sqlc.narg(completed)::boolean)
     AND (
         sqlc.narg(repo)::text IS NULL
@@ -134,6 +136,7 @@ FROM project_items AS pi
 INNER JOIN project_item_memberships AS m ON pi.id = m.item_id
 WHERE
     m.project_id = sqlc.arg(project_id)
+    AND (sqlc.narg(ids)::uuid [] IS NULL OR pi.id = ANY(sqlc.narg(ids)::uuid []))
     AND (sqlc.narg(archived)::boolean IS NULL OR pi.archived = sqlc.narg(archived)::boolean)
     AND (sqlc.narg(completed)::boolean IS NULL OR pi.completed = sqlc.narg(completed)::boolean)
     AND (

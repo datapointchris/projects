@@ -446,23 +446,6 @@ func (s *Service) ReorderProject(ref string, newPosition int) error {
 
 // --- Items ---
 
-func (s *Service) ListAllItemsIncludingArchived() ([]model.ProjectItem, error) {
-	items, err := s.store.ListItems(s.ctx(), store.ItemQuery{})
-	if err != nil {
-		return nil, fmt.Errorf("listing all items: %w", err)
-	}
-	return items, nil
-}
-
-// ListItemsByProject is ListProjectItems without the archived items, in project order.
-func (s *Service) ListItemsByProject(projectRef string) ([]model.ProjectItemInProject, error) {
-	items, err := s.ListProjectItems(projectRef, model.ItemFilter{Status: model.StatusAll})
-	if err != nil {
-		return nil, err
-	}
-	return model.WithoutArchived(items), nil
-}
-
 // GetItem answers an item with everything filed against it.
 func (s *Service) GetItem(ref string) (*model.ProjectItemDetail, error) {
 	ctx := s.ctx()
@@ -484,8 +467,12 @@ func (s *Service) GetItem(ref string) (*model.ProjectItemDetail, error) {
 		return nil, fmt.Errorf("getting item dependencies: %w", err)
 	}
 	dependencyIDs := make([]string, len(dependsOn))
+	blockerIDs := []string{}
 	for i, dependency := range dependsOn {
 		dependencyIDs[i] = dependency.ID
+		if blocks(dependency) {
+			blockerIDs = append(blockerIDs, dependency.ID)
+		}
 	}
 	tasks, err := s.store.ListTasksByItem(ctx, item.ID)
 	if err != nil {
@@ -497,6 +484,8 @@ func (s *Service) GetItem(ref string) (*model.ProjectItemDetail, error) {
 		Projects:      projects,
 		Memberships:   memberships,
 		DependencyIDs: dependencyIDs,
+		BlockerIDs:    blockerIDs,
+		Blocked:       isBlocked(item, blockerIDs),
 		DependsOn:     dependsOn,
 		Tasks:         tasks,
 	}, nil
@@ -693,14 +682,23 @@ func refuseUnfinishedDependencies(ctx context.Context, tx store.Operations, item
 		itemHandle(item), len(blockers), strings.Join(named, ", "))
 }
 
-// unfinishedDependencies is what an item waits on: its incomplete dependencies,
-// archived ones included, since an archived dependency still is not finished.
+// unfinishedDependencies is what an item waits on: the dependencies that block it.
 func unfinishedDependencies(ctx context.Context, tx store.Operations, itemID string) ([]model.ProjectItem, error) {
 	items, err := tx.ListDependencyItems(ctx, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("getting blockers: %w", err)
 	}
-	return slices.DeleteFunc(items, func(dependency model.ProjectItem) bool { return dependency.Completed }), nil
+	return slices.DeleteFunc(items, func(dependency model.ProjectItem) bool { return !blocks(dependency) }), nil
+}
+
+// blocks is whether a dependency holds up the items that depend on it. An incomplete
+// dependency does, archived or not, since an archived dependency still is not finished.
+func blocks(dependency model.ProjectItem) bool { return !dependency.Completed }
+
+// isBlocked is the rule each store's ListBlockedItems states in SQL: an open,
+// unarchived item that waits on something.
+func isBlocked(item model.ProjectItem, blockerIDs []string) bool {
+	return !item.Completed && !item.Archived && len(blockerIDs) > 0
 }
 
 func (s *Service) DeleteItem(ref string) error {
@@ -789,23 +787,22 @@ func (s *Service) ReorderItem(itemRef, projectRef string, newPosition int) error
 	})
 }
 
-// GetItemInProject answers an item as its project sees it.
+// GetItemInProject answers an item as its project sees it, with everything filed
+// against it.
 func (s *Service) GetItemInProject(itemRef, projectRef string) (*model.ProjectItemInProject, error) {
 	ctx := s.ctx()
 	item, membership, err := resolveMembership(ctx, s.store, itemRef, projectRef)
 	if err != nil {
 		return nil, err
 	}
-	held, err := s.store.ListItemsInProject(ctx, membership.ProjectID, store.ItemQuery{})
+	held, err := s.filedItemsInProject(ctx, membership.ProjectID, store.ItemQuery{IDs: []string{item.ID}})
 	if err != nil {
-		return nil, fmt.Errorf("listing the project's items: %w", err)
+		return nil, err
 	}
-	for _, candidate := range held {
-		if candidate.ID == item.ID {
-			return &candidate, nil
-		}
+	if len(held) == 0 {
+		return nil, refuse(model.ErrNotFound, "Item %s is not in project %s", itemHandle(item), projectRef)
 	}
-	return nil, refuse(model.ErrNotFound, "Item %s is not in project %s", itemHandle(item), projectRef)
+	return &held[0], nil
 }
 
 // --- Multi-project membership ---
@@ -949,31 +946,7 @@ func (s *Service) GetBlockers(itemRef string) ([]model.ProjectItem, error) {
 	return unfinishedDependencies(ctx, s.store, item.ID)
 }
 
-func (s *Service) ListDependencies() ([]model.Dependency, error) {
-	deps, err := s.store.ListAllDependencies(s.ctx())
-	if err != nil {
-		return nil, fmt.Errorf("listing dependencies: %w", err)
-	}
-	return deps, nil
-}
-
-func (s *Service) ListMemberships() ([]model.Membership, error) {
-	memberships, err := s.store.ListAllMemberships(s.ctx())
-	if err != nil {
-		return nil, fmt.Errorf("listing memberships: %w", err)
-	}
-	return memberships, nil
-}
-
 // --- Tasks ---
-
-func (s *Service) ListAllTasks() ([]model.ProjectItemTask, error) {
-	tasks, err := s.store.ListAllTasks(s.ctx())
-	if err != nil {
-		return nil, fmt.Errorf("listing tasks: %w", err)
-	}
-	return tasks, nil
-}
 
 func (s *Service) ListTasks(itemRef string) ([]model.ProjectItemTask, error) {
 	ctx := s.ctx()
@@ -1097,14 +1070,6 @@ func (s *Service) DeleteTask(itemRef, taskID string) error {
 }
 
 // --- Filters ---
-
-func (s *Service) ListBlocked() ([]model.ProjectItem, error) {
-	items, err := s.store.ListBlockedItems(s.ctx(), nil)
-	if err != nil {
-		return nil, fmt.Errorf("listing blocked: %w", err)
-	}
-	return items, nil
-}
 
 // ListArchived is ListProjectItems for the archived items, most recently updated first.
 func (s *Service) ListArchived(projectRef string) ([]model.ProjectItemInProject, error) {

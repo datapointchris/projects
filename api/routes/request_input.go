@@ -384,6 +384,28 @@ func (q *requestQuery) required(field string) string {
 	return q.values.Get(field)
 }
 
+// uuids reads a repeatable filter of ids, each in its canonical form, because SQLite
+// compares them as text. Left out, it answers nil and keeps every row. A lone empty
+// value is the filter present with no members, which keeps none.
+func (q *requestQuery) uuids(field string) []string {
+	if !q.values.Has(field) {
+		return nil
+	}
+	ids := []string{}
+	for _, value := range q.values[field] {
+		if value == "" {
+			continue
+		}
+		parsed, err := uuid.Parse(value)
+		if err != nil {
+			q.refuse("uuid_parsing", field, messageNotAUUID, value, nil)
+			continue
+		}
+		ids = append(ids, parsed.String())
+	}
+	return ids
+}
+
 // limit answers nil for no cap. Zero is a cap, and returns no rows.
 func (q *requestQuery) limit() *int {
 	text := q.optional("limit")

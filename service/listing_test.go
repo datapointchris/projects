@@ -180,10 +180,12 @@ func TestListReadsKeepOnlyTheItemsTheirFilterNames(t *testing.T) {
 		{"until leaves its own instant out", model.ItemFilter{Status: model.StatusAll, Since: &march15, Until: &april1}, []string{"f", "d"}, []string{"d", "f"}},
 		{"a limit keeps the first rows of the order", model.ItemFilter{Status: model.StatusAll, Limit: &two}, []string{"g", "f"}, []string{"a", "b"}},
 		{"a zero limit keeps nothing", model.ItemFilter{Status: model.StatusAll, Limit: &zero}, []string{}, []string{}},
+		{"ids keep only the items they name", model.ItemFilter{Status: model.StatusAll, IDs: []string{ids["a"], ids["f"]}}, []string{"f", "a"}, []string{"a", "f"}},
+		{"an empty id list keeps nothing", model.ItemFilter{Status: model.StatusAll, IDs: []string{}}, []string{}, []string{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			listed, err := s.ListItems(c.filter)
+			listed, err := s.ListItemDetails(c.filter)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -192,7 +194,7 @@ func TestListReadsKeepOnlyTheItemsTheirFilterNames(t *testing.T) {
 				got = append(got, names[item.ID])
 			}
 			if !slices.Equal(got, c.items) {
-				t.Errorf("ListItems kept %v, want %v", got, c.items)
+				t.Errorf("ListItemDetails kept %v, want %v", got, c.items)
 			}
 			held, err := s.ListProjectItems(project.ID, c.filter)
 			if err != nil {
@@ -243,23 +245,98 @@ func TestListReadsKeepOnlyTheItemsTheirFilterNames(t *testing.T) {
 	})
 
 	t.Run("each kept item carries only what is filed against it", func(t *testing.T) {
-		listed, err := s.ListItems(model.ItemFilter{Status: model.ItemStatusOpen})
+		open := model.ItemFilter{Status: model.ItemStatusOpen}
+		listed, err := s.ListItemDetails(open)
 		if err != nil {
 			t.Fatal(err)
 		}
-		a, b := listed[1], listed[0]
-		var projectNames []string
-		for _, p := range a.Projects {
-			projectNames = append(projectNames, p.Name)
+		held, err := s.ListProjectItems(project.ID, open)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !slices.Equal(projectNames, []string{"filtered", "elsewhere"}) || len(a.Memberships) != 2 {
-			t.Errorf("a is filed in %v with %d memberships, want filtered and elsewhere", projectNames, len(a.Memberships))
+		heldAsDetail := func(i model.ProjectItemInProject) model.ProjectItemDetail {
+			return model.ProjectItemDetail{ProjectItem: i.ProjectItem, Projects: i.Projects, Memberships: i.Memberships, DependencyIDs: i.DependencyIDs, Tasks: i.Tasks}
 		}
-		if !slices.Equal(a.DependencyIDs, []string{ids["b"]}) || len(a.Tasks) != 1 || a.Tasks[0].Title != "step" {
-			t.Errorf("a carries dependencies %v and tasks %v, want b and one step", a.DependencyIDs, a.Tasks)
-		}
-		if len(b.Projects) != 1 || len(b.DependencyIDs) != 0 || len(b.Tasks) != 0 {
-			t.Errorf("b carries %d projects, %v dependencies and %d tasks, want one project and nothing else", len(b.Projects), b.DependencyIDs, len(b.Tasks))
+		for _, pair := range [][2]model.ProjectItemDetail{{listed[1], listed[0]}, {heldAsDetail(held[0]), heldAsDetail(held[1])}} {
+			carriesWhatIsFiled(t, pair[0], pair[1], ids["b"])
 		}
 	})
+
+	// The board's blocked filter reads each row's blocked, and projects items blocked
+	// reads ListBlockedItems, so both show the same items only while these agree.
+	t.Run("each row's blocked and blocker_ids agree with ListBlockedItems and GetBlockers", func(t *testing.T) {
+		shelved, number := uuid.NewString(), 8
+		names[shelved] = "h"
+		if err := s.store.RestoreItem(ctx, model.ProjectItem{ID: shelved, Number: &number, Title: "work h", Archived: true, CreatedAt: created, UpdatedAt: created}); err != nil {
+			t.Fatal(err)
+		}
+		for _, edge := range [][2]string{{ids["b"], shelved}, {ids["c"], ids["b"]}, {ids["e"], ids["d"]}} {
+			if err := s.store.AddDependency(ctx, model.Dependency{ItemID: edge[0], DependsOnID: edge[1]}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		listedBlocked, err := s.ListBlockedItems(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocked := map[string]bool{}
+		for _, item := range listedBlocked {
+			blocked[item.ID] = true
+		}
+		if len(blocked) != 2 || !blocked[ids["a"]] || !blocked[ids["b"]] {
+			t.Fatalf("ListBlockedItems listed %d items, want a and b", len(blocked))
+		}
+		agrees := func(read string, id string, servedBlocked bool, blockerIDs []string) {
+			t.Helper()
+			blockers, err := s.GetBlockers(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{}
+			for _, blocker := range blockers {
+				want = append(want, blocker.ID)
+			}
+			if servedBlocked != blocked[id] || !slices.Equal(slices.Sorted(slices.Values(blockerIDs)), slices.Sorted(slices.Values(want))) {
+				t.Errorf("%s served %s blocked=%v waiting on %v, want blocked=%v waiting on %v", read, names[id], servedBlocked, blockerIDs, blocked[id], want)
+			}
+		}
+		for _, filter := range []model.ItemFilter{{Status: model.StatusAll}, {Status: model.ItemStatusOpen}} {
+			listed, err := s.ListItemDetails(filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range listed {
+				agrees("ListItemDetails "+filter.Status, item.ID, item.Blocked, item.BlockerIDs)
+				alone, err := s.GetItem(item.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				agrees("GetItem", item.ID, alone.Blocked, alone.BlockerIDs)
+			}
+			held, err := s.ListProjectItems(project.ID, filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range held {
+				agrees("ListProjectItems "+filter.Status, item.ID, item.Blocked, item.BlockerIDs)
+			}
+		}
+	})
+}
+
+func carriesWhatIsFiled(t *testing.T, a, b model.ProjectItemDetail, bID string) {
+	t.Helper()
+	var projectNames []string
+	for _, p := range a.Projects {
+		projectNames = append(projectNames, p.Name)
+	}
+	if !slices.Equal(projectNames, []string{"filtered", "elsewhere"}) || len(a.Memberships) != 2 {
+		t.Errorf("a is filed in %v with %d memberships, want filtered and elsewhere", projectNames, len(a.Memberships))
+	}
+	if !slices.Equal(a.DependencyIDs, []string{bID}) || len(a.Tasks) != 1 || a.Tasks[0].Title != "step" {
+		t.Errorf("a carries dependencies %v and tasks %v, want b and one step", a.DependencyIDs, a.Tasks)
+	}
+	if len(b.Projects) != 1 || len(b.DependencyIDs) != 0 || len(b.Tasks) != 0 {
+		t.Errorf("b carries %d projects, %v dependencies and %d tasks, want one project and nothing else", len(b.Projects), b.DependencyIDs, len(b.Tasks))
+	}
 }

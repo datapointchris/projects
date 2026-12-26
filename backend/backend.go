@@ -20,7 +20,12 @@ type Backend interface {
 	ReorderProject(projectID string, newPosition int) error
 
 	// Items
-	ListAllItemsIncludingArchived() ([]model.ProjectItem, error)
+	// ListItemDetails is every item the filter keeps, newest first, each carrying its
+	// projects, memberships, dependency edges and tasks. A view over the whole store
+	// reads it once with StatusAll, and derives every table from the answer.
+	ListItemDetails(filter model.ItemFilter) ([]model.ProjectItemDetail, error)
+	// ListItemsByProject is one project's unarchived items in project order, each
+	// carrying what ListItemDetails carries.
 	ListItemsByProject(projectID string) ([]model.ProjectItemInProject, error)
 	GetItem(id string) (*model.ProjectItemDetail, error)
 	CreateItem(input model.CreateProjectItem) (*model.ProjectItemDetail, error)
@@ -32,31 +37,22 @@ type Backend interface {
 	AddToProject(itemID, projectID string) error
 	RemoveFromProject(itemID, projectID string) error
 	GetItemProjects(itemID string) ([]model.Project, error)
-	// ListMemberships is every item's filing in one read, for the views that
-	// need project names across the whole store rather than for one item.
-	ListMemberships() ([]model.Membership, error)
 
 	// Dependencies
 	AddDependency(itemID, dependsOn string) error
 	RemoveDependency(itemID, dependsOn string) error
+	// GetBlockers answers for one item and returns only the incomplete ones, so a
+	// whole graph is built from ListItemDetails instead, which keeps the finished
+	// nodes that hold a chain together once part of it is done.
 	GetBlockers(itemID string) ([]model.ProjectItem, error)
-	// ListDependencies is every edge in one read. GetBlockers answers for one
-	// item and returns only the incomplete ones, so building a whole graph out
-	// of it costs a query per item and loses every finished node — which are
-	// the ones holding a chain together once part of it is done.
-	ListDependencies() ([]model.Dependency, error)
 
 	// Tasks
 	ListTasks(itemID string) ([]model.ProjectItemTask, error)
-	// ListAllTasks is every item's tasks in one read, so a view counting tasks
-	// across a list costs one read rather than one per item.
-	ListAllTasks() ([]model.ProjectItemTask, error)
 	CreateTask(itemID string, input model.CreateProjectItemTask) (*model.ProjectItemTask, error)
 	UpdateTask(itemID, taskID string, input model.UpdateProjectItemTask) (*model.ProjectItemTask, error)
 	DeleteTask(itemID, taskID string) error
 
 	// Filters
-	ListBlocked() ([]model.ProjectItem, error)
 	ListArchived(projectID string) ([]model.ProjectItemInProject, error)
 
 	// Undo

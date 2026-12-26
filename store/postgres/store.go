@@ -261,6 +261,7 @@ func (o operations) RestoreProject(ctx context.Context, project model.Project) e
 
 func (o operations) ListItems(ctx context.Context, query store.ItemQuery) ([]model.ProjectItem, error) {
 	rows, err := o.q.ListItems(ctx, generated.ListItemsParams{
+		Ids:             query.IDs,
 		Archived:        query.Archived,
 		Completed:       query.Completed,
 		Repo:            query.Repo,
@@ -277,6 +278,7 @@ func (o operations) ListItems(ctx context.Context, query store.ItemQuery) ([]mod
 func (o operations) ListItemsInProject(ctx context.Context, projectID string, query store.ItemQuery) ([]model.ProjectItemInProject, error) {
 	rows, err := o.q.ListItemsInProject(ctx, generated.ListItemsInProjectParams{
 		ProjectID:       projectID,
+		Ids:             query.IDs,
 		Archived:        query.Archived,
 		Completed:       query.Completed,
 		Repo:            query.Repo,

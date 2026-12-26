@@ -80,20 +80,19 @@ func (b *Backend) ReorderProject(projectID string, newPosition int) error {
 	return err
 }
 
-func (b *Backend) ListAllItemsIncludingArchived() ([]model.ProjectItem, error) {
-	answered, err := b.everyItem()
+func (b *Backend) ListItemDetails(filter model.ItemFilter) ([]model.ProjectItemDetail, error) {
+	answered, err := b.client.ListItems(b.ctx(), ItemQuery{
+		IDs: filter.IDs, Status: filter.Status, Repo: filter.Repo,
+		Since: filter.Since, Until: filter.Until, Limit: filter.Limit,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return wire.Map(answered, listedItemFrom), nil
+	return wire.Map(answered, listedDetailFrom), nil
 }
 
-// everyItem is the whole list, archived items included, which carries each
-// item's memberships and dependencies as well.
-func (b *Backend) everyItem() ([]wire.ProjectItem, error) {
-	return b.client.ListItems(b.ctx(), ItemQuery{Status: model.StatusAll})
-}
-
+// ListItemsByProject reads archived items too and drops them, because no item
+// status the route takes names open and completed together.
 func (b *Backend) ListItemsByProject(projectID string) ([]model.ProjectItemInProject, error) {
 	items, err := b.projectItems(projectID, model.StatusAll)
 	if err != nil {
@@ -167,20 +166,6 @@ func (b *Backend) GetItemProjects(itemID string) ([]model.Project, error) {
 	return wire.Map(answered, projectFrom), nil
 }
 
-func (b *Backend) ListMemberships() ([]model.Membership, error) {
-	answered, err := b.everyItem()
-	if err != nil {
-		return nil, err
-	}
-	var memberships []model.Membership
-	for _, item := range answered {
-		for _, held := range item.Memberships {
-			memberships = append(memberships, model.Membership{ItemID: item.ID, ProjectID: held.ProjectID, Position: held.Position})
-		}
-	}
-	return memberships, nil
-}
-
 func (b *Backend) AddDependency(itemID, dependsOn string) error {
 	_, err := b.client.AddDependency(b.ctx(), itemID, dependsOn)
 	return err
@@ -192,32 +177,6 @@ func (b *Backend) RemoveDependency(itemID, dependsOn string) error {
 
 func (b *Backend) GetBlockers(itemID string) ([]model.ProjectItem, error) {
 	return b.items(b.client.ListBlockers(b.ctx(), itemID))
-}
-
-func (b *Backend) ListDependencies() ([]model.Dependency, error) {
-	answered, err := b.everyItem()
-	if err != nil {
-		return nil, err
-	}
-	var edges []model.Dependency
-	for _, item := range answered {
-		for _, dependsOn := range item.DependencyIDs {
-			edges = append(edges, model.Dependency{ItemID: item.ID, DependsOnID: dependsOn})
-		}
-	}
-	return edges, nil
-}
-
-func (b *Backend) ListAllTasks() ([]model.ProjectItemTask, error) {
-	answered, err := b.everyItem()
-	if err != nil {
-		return nil, err
-	}
-	var tasks []model.ProjectItemTask
-	for _, item := range answered {
-		tasks = append(tasks, wire.Map(item.Tasks, taskFrom)...)
-	}
-	return tasks, nil
 }
 
 func (b *Backend) ListTasks(itemID string) ([]model.ProjectItemTask, error) {
@@ -251,10 +210,6 @@ func (b *Backend) UpdateTask(itemID, taskID string, input model.UpdateProjectIte
 
 func (b *Backend) DeleteTask(itemID, taskID string) error {
 	return b.client.DeleteTask(b.ctx(), itemID, taskID)
-}
-
-func (b *Backend) ListBlocked() ([]model.ProjectItem, error) {
-	return b.items(b.client.ListBlockedItems(b.ctx(), nil))
 }
 
 func (b *Backend) ListArchived(projectID string) ([]model.ProjectItemInProject, error) {
@@ -328,15 +283,36 @@ func heldItemFrom(i wire.ProjectItemInProject) model.ProjectItemInProject {
 	return model.ProjectItemInProject{
 		ProjectItem: itemFrom(i.ProjectItemFields),
 		Position:    i.Position, ProjectCount: i.ProjectCount,
+		Projects:      wire.Map(i.Projects, projectFrom),
+		Memberships:   membershipsFrom(i.ID, i.Memberships),
+		DependencyIDs: i.DependencyIDs,
+		BlockerIDs:    i.BlockerIDs,
+		Blocked:       i.Blocked,
+		Tasks:         wire.Map(i.Tasks, taskFrom),
 	}
+}
+
+func listedDetailFrom(i wire.ProjectItem) model.ProjectItemDetail {
+	return model.ProjectItemDetail{
+		ProjectItem:   itemFrom(i.ProjectItemFields),
+		Projects:      wire.Map(i.Projects, projectFrom),
+		Memberships:   membershipsFrom(i.ID, i.Memberships),
+		DependencyIDs: i.DependencyIDs,
+		BlockerIDs:    i.BlockerIDs,
+		Blocked:       i.Blocked,
+		Tasks:         wire.Map(i.Tasks, taskFrom),
+	}
+}
+
+func membershipsFrom(itemID string, held []wire.ProjectItemMembership) []model.Membership {
+	return wire.Map(held, func(m wire.ProjectItemMembership) model.Membership {
+		return model.Membership{ItemID: itemID, ProjectID: m.ProjectID, Position: m.Position}
+	})
 }
 
 // detailFrom leaves Tasks empty, because a detail's tasks are their own route.
 func detailFrom(d wire.ProjectItemDetail) model.ProjectItemDetail {
-	memberships := make([]model.Membership, len(d.Memberships))
-	for i, held := range d.Memberships {
-		memberships[i] = model.Membership{ItemID: d.ID, ProjectID: held.ProjectID, Position: held.Position}
-	}
+	memberships := membershipsFrom(d.ID, d.Memberships)
 	dependsOn := make([]model.ProjectItem, len(d.DependsOn))
 	for i, summary := range d.DependsOn {
 		dependsOn[i] = model.ProjectItem{
@@ -349,6 +325,8 @@ func detailFrom(d wire.ProjectItemDetail) model.ProjectItemDetail {
 		Projects:      wire.Map(d.Projects, projectFrom),
 		Memberships:   memberships,
 		DependencyIDs: d.DependencyIDs,
+		BlockerIDs:    d.BlockerIDs,
+		Blocked:       d.Blocked,
 		DependsOn:     dependsOn,
 	}
 }

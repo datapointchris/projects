@@ -682,20 +682,22 @@ const listItems = `-- name: ListItems :many
 SELECT id, number, title, notes, repo, completed, completed_at, archived, created_at, updated_at
 FROM project_items
 WHERE
-    ($1::boolean IS NULL OR archived = $1::boolean)
-    AND ($2::boolean IS NULL OR completed = $2::boolean)
+    ($1::uuid [] IS NULL OR id = ANY($1::uuid []))
+    AND ($2::boolean IS NULL OR archived = $2::boolean)
+    AND ($3::boolean IS NULL OR completed = $3::boolean)
     AND (
-        $3::text IS NULL
-        OR ($3::text = '' AND repo IS NULL)
-        OR ($3::text <> '' AND repo = $3::text)
+        $4::text IS NULL
+        OR ($4::text = '' AND repo IS NULL)
+        OR ($4::text <> '' AND repo = $4::text)
     )
-    AND ($4::timestamptz IS NULL OR completed_at >= $4::timestamptz)
-    AND ($5::timestamptz IS NULL OR completed_at < $5::timestamptz)
+    AND ($5::timestamptz IS NULL OR completed_at >= $5::timestamptz)
+    AND ($6::timestamptz IS NULL OR completed_at < $6::timestamptz)
 ORDER BY created_at DESC, id ASC
-LIMIT $6::bigint
+LIMIT $7::bigint
 `
 
 type ListItemsParams struct {
+	Ids             []string
 	Archived        *bool
 	Completed       *bool
 	Repo            *string
@@ -705,9 +707,11 @@ type ListItemsParams struct {
 }
 
 // The narrowing in ListItems and ListItemsInProject is store.ItemQuery's: a null
-// argument narrows nothing, and an empty repo asks for the untagged items.
+// argument narrows nothing, and an empty repo asks for the untagged items. An empty id
+// array keeps no item.
 func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]ProjectItem, error) {
 	rows, err := q.db.Query(ctx, listItems,
+		arg.Ids,
 		arg.Archived,
 		arg.Completed,
 		arg.Repo,
@@ -753,21 +757,23 @@ FROM project_items AS pi
 INNER JOIN project_item_memberships AS m ON pi.id = m.item_id
 WHERE
     m.project_id = $1
-    AND ($2::boolean IS NULL OR pi.archived = $2::boolean)
-    AND ($3::boolean IS NULL OR pi.completed = $3::boolean)
+    AND ($2::uuid [] IS NULL OR pi.id = ANY($2::uuid []))
+    AND ($3::boolean IS NULL OR pi.archived = $3::boolean)
+    AND ($4::boolean IS NULL OR pi.completed = $4::boolean)
     AND (
-        $4::text IS NULL
-        OR ($4::text = '' AND pi.repo IS NULL)
-        OR ($4::text <> '' AND pi.repo = $4::text)
+        $5::text IS NULL
+        OR ($5::text = '' AND pi.repo IS NULL)
+        OR ($5::text <> '' AND pi.repo = $5::text)
     )
-    AND ($5::timestamptz IS NULL OR pi.completed_at >= $5::timestamptz)
-    AND ($6::timestamptz IS NULL OR pi.completed_at < $6::timestamptz)
+    AND ($6::timestamptz IS NULL OR pi.completed_at >= $6::timestamptz)
+    AND ($7::timestamptz IS NULL OR pi.completed_at < $7::timestamptz)
 ORDER BY m.position ASC, pi.created_at ASC, pi.id ASC
-LIMIT $7::bigint
+LIMIT $8::bigint
 `
 
 type ListItemsInProjectParams struct {
 	ProjectID       string
+	Ids             []string
 	Archived        *bool
 	Completed       *bool
 	Repo            *string
@@ -794,6 +800,7 @@ type ListItemsInProjectRow struct {
 func (q *Queries) ListItemsInProject(ctx context.Context, arg ListItemsInProjectParams) ([]ListItemsInProjectRow, error) {
 	rows, err := q.db.Query(ctx, listItemsInProject,
 		arg.ProjectID,
+		arg.Ids,
 		arg.Archived,
 		arg.Completed,
 		arg.Repo,
