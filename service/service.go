@@ -467,8 +467,12 @@ func (s *Service) GetItem(ref string) (*model.ProjectItemDetail, error) {
 		return nil, fmt.Errorf("getting item dependencies: %w", err)
 	}
 	dependencyIDs := make([]string, len(dependsOn))
+	blockerIDs := []string{}
 	for i, dependency := range dependsOn {
 		dependencyIDs[i] = dependency.ID
+		if blocks(dependency) {
+			blockerIDs = append(blockerIDs, dependency.ID)
+		}
 	}
 	tasks, err := s.store.ListTasksByItem(ctx, item.ID)
 	if err != nil {
@@ -480,6 +484,8 @@ func (s *Service) GetItem(ref string) (*model.ProjectItemDetail, error) {
 		Projects:      projects,
 		Memberships:   memberships,
 		DependencyIDs: dependencyIDs,
+		BlockerIDs:    blockerIDs,
+		Blocked:       isBlocked(item, blockerIDs),
 		DependsOn:     dependsOn,
 		Tasks:         tasks,
 	}, nil
@@ -676,14 +682,23 @@ func refuseUnfinishedDependencies(ctx context.Context, tx store.Operations, item
 		itemHandle(item), len(blockers), strings.Join(named, ", "))
 }
 
-// unfinishedDependencies is what an item waits on: its incomplete dependencies,
-// archived ones included, since an archived dependency still is not finished.
+// unfinishedDependencies is what an item waits on: the dependencies that block it.
 func unfinishedDependencies(ctx context.Context, tx store.Operations, itemID string) ([]model.ProjectItem, error) {
 	items, err := tx.ListDependencyItems(ctx, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("getting blockers: %w", err)
 	}
-	return slices.DeleteFunc(items, func(dependency model.ProjectItem) bool { return dependency.Completed }), nil
+	return slices.DeleteFunc(items, func(dependency model.ProjectItem) bool { return !blocks(dependency) }), nil
+}
+
+// blocks is whether a dependency holds up the items that depend on it. An incomplete
+// dependency does, archived or not, since an archived dependency still is not finished.
+func blocks(dependency model.ProjectItem) bool { return !dependency.Completed }
+
+// isBlocked is the rule each store's ListBlockedItems states in SQL: an open,
+// unarchived item that waits on something.
+func isBlocked(item model.ProjectItem, blockerIDs []string) bool {
+	return !item.Completed && !item.Archived && len(blockerIDs) > 0
 }
 
 func (s *Service) DeleteItem(ref string) error {

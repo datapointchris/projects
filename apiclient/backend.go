@@ -286,6 +286,8 @@ func heldItemFrom(i wire.ProjectItemInProject) model.ProjectItemInProject {
 		Projects:      wire.Map(i.Projects, projectFrom),
 		Memberships:   membershipsFrom(i.ID, i.Memberships),
 		DependencyIDs: i.DependencyIDs,
+		BlockerIDs:    i.BlockerIDs,
+		Blocked:       i.Blocked,
 		Tasks:         wire.Map(i.Tasks, taskFrom),
 	}
 }
@@ -296,6 +298,8 @@ func listedDetailFrom(i wire.ProjectItem) model.ProjectItemDetail {
 		Projects:      wire.Map(i.Projects, projectFrom),
 		Memberships:   membershipsFrom(i.ID, i.Memberships),
 		DependencyIDs: i.DependencyIDs,
+		BlockerIDs:    i.BlockerIDs,
+		Blocked:       i.Blocked,
 		Tasks:         wire.Map(i.Tasks, taskFrom),
 	}
 }
@@ -321,6 +325,8 @@ func detailFrom(d wire.ProjectItemDetail) model.ProjectItemDetail {
 		Projects:      wire.Map(d.Projects, projectFrom),
 		Memberships:   memberships,
 		DependencyIDs: d.DependencyIDs,
+		BlockerIDs:    d.BlockerIDs,
+		Blocked:       d.Blocked,
 		DependsOn:     dependsOn,
 	}
 }

@@ -261,6 +261,67 @@ func TestListReadsKeepOnlyTheItemsTheirFilterNames(t *testing.T) {
 			carriesWhatIsFiled(t, pair[0], pair[1], ids["b"])
 		}
 	})
+
+	// The board's blocked filter reads each row's blocked, and projects items blocked
+	// reads ListBlockedItems, so both show the same items only while these agree.
+	t.Run("each row's blocked and blocker_ids agree with ListBlockedItems and GetBlockers", func(t *testing.T) {
+		shelved, number := uuid.NewString(), 8
+		names[shelved] = "h"
+		if err := s.store.RestoreItem(ctx, model.ProjectItem{ID: shelved, Number: &number, Title: "work h", Archived: true, CreatedAt: created, UpdatedAt: created}); err != nil {
+			t.Fatal(err)
+		}
+		for _, edge := range [][2]string{{ids["b"], shelved}, {ids["c"], ids["b"]}, {ids["e"], ids["d"]}} {
+			if err := s.store.AddDependency(ctx, model.Dependency{ItemID: edge[0], DependsOnID: edge[1]}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		listedBlocked, err := s.ListBlockedItems(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocked := map[string]bool{}
+		for _, item := range listedBlocked {
+			blocked[item.ID] = true
+		}
+		if len(blocked) != 2 || !blocked[ids["a"]] || !blocked[ids["b"]] {
+			t.Fatalf("ListBlockedItems listed %d items, want a and b", len(blocked))
+		}
+		agrees := func(read string, id string, servedBlocked bool, blockerIDs []string) {
+			t.Helper()
+			blockers, err := s.GetBlockers(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{}
+			for _, blocker := range blockers {
+				want = append(want, blocker.ID)
+			}
+			if servedBlocked != blocked[id] || !slices.Equal(slices.Sorted(slices.Values(blockerIDs)), slices.Sorted(slices.Values(want))) {
+				t.Errorf("%s served %s blocked=%v waiting on %v, want blocked=%v waiting on %v", read, names[id], servedBlocked, blockerIDs, blocked[id], want)
+			}
+		}
+		for _, filter := range []model.ItemFilter{{Status: model.StatusAll}, {Status: model.ItemStatusOpen}} {
+			listed, err := s.ListItemDetails(filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range listed {
+				agrees("ListItemDetails "+filter.Status, item.ID, item.Blocked, item.BlockerIDs)
+				alone, err := s.GetItem(item.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				agrees("GetItem", item.ID, alone.Blocked, alone.BlockerIDs)
+			}
+			held, err := s.ListProjectItems(project.ID, filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range held {
+				agrees("ListProjectItems "+filter.Status, item.ID, item.Blocked, item.BlockerIDs)
+			}
+		}
+	})
 }
 
 func carriesWhatIsFiled(t *testing.T, a, b model.ProjectItemDetail, bID string) {

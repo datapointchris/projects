@@ -386,29 +386,42 @@ func readStoreContents(b backend.Backend) (storeContents, error) {
 	if err != nil {
 		return storeContents{}, err
 	}
+	for _, item := range every {
+		if err := refuseRowFromAnOlderAPI(item.ProjectItem, item.BlockerIDs); err != nil {
+			return storeContents{}, err
+		}
+	}
 	return newStoreContents(every), nil
 }
 
+// refuseRowFromAnOlderAPI refuses a row with no blocker_ids. The API sends an empty list
+// for an item that waits on nothing, so a row without the field comes from an API older
+// than the rows the board draws, and drawing it would show every item unblocked.
+func refuseRowFromAnOlderAPI(item model.ProjectItem, blockerIDs []string) error {
+	if blockerIDs != nil {
+		return nil
+	}
+	return fmt.Errorf("the API answered item %s without what it waits on, so it is older than the rows this board draws",
+		itemHandle(item))
+}
+
 // readProjectContents is one project's rows and what blocks them. The rows carry what is
-// filed against them, so only a dependency outside the rows is read, all of them in one
-// read by id, and none when no row depends on anything outside.
+// filed against them and what they wait on, so only a blocker outside the rows is read,
+// all of them in one read by id, and none when no row waits on anything outside.
 func readProjectContents(b backend.Backend, rows []model.ProjectItemInProject) (storeContents, error) {
 	contents := newStoreContents(nil)
 	for _, row := range rows {
-		// A row sits in this project at least, so a row with no projects comes from an API
-		// that sends nothing filed against a project's items.
-		if len(row.Projects) == 0 {
-			return storeContents{}, fmt.Errorf("the API answered item %s with no projects, so it does not send what is filed against a project's items",
-				itemHandle(row.ProjectItem))
+		if err := refuseRowFromAnOlderAPI(row.ProjectItem, row.BlockerIDs); err != nil {
+			return storeContents{}, err
 		}
 		contents.items[row.ID] = model.ProjectItemDetail{
 			ProjectItem: row.ProjectItem, Projects: row.Projects, Memberships: row.Memberships,
-			DependencyIDs: row.DependencyIDs, Tasks: row.Tasks,
+			DependencyIDs: row.DependencyIDs, BlockerIDs: row.BlockerIDs, Blocked: row.Blocked, Tasks: row.Tasks,
 		}
 	}
 	asked := make(map[string]bool)
 	for _, row := range rows {
-		for _, id := range row.DependencyIDs {
+		for _, id := range row.BlockerIDs {
 			if _, read := contents.items[id]; !read {
 				asked[id] = true
 			}
@@ -442,7 +455,8 @@ func (c storeContents) itemsByProject(archived bool) map[string][]model.ProjectI
 		for _, ms := range item.Memberships {
 			held := model.ProjectItemInProject{
 				ProjectItem: item.ProjectItem, Position: ms.Position, ProjectCount: len(item.Memberships),
-				Projects: item.Projects, Memberships: item.Memberships, DependencyIDs: item.DependencyIDs, Tasks: item.Tasks,
+				Projects: item.Projects, Memberships: item.Memberships, DependencyIDs: item.DependencyIDs,
+				BlockerIDs: item.BlockerIDs, Blocked: item.Blocked, Tasks: item.Tasks,
 			}
 			if item.Archived {
 				shelved[ms.ProjectID] = append(shelved[ms.ProjectID], held)
@@ -468,23 +482,16 @@ func (c storeContents) itemsByProject(archived bool) map[string][]model.ProjectI
 	return open
 }
 
-// blockersOf is what an item waits on, as GetBlockers answers it: its incomplete
-// dependencies, archived ones included, in number order.
+// blockersOf is what an item waits on, as its row names it, in number order.
 func (c storeContents) blockersOf(itemID string) []model.ProjectItem {
 	var waits []model.ProjectItem
-	for _, id := range c.items[itemID].DependencyIDs {
-		if dependency, ok := c.items[id]; ok && !dependency.Completed {
-			waits = append(waits, dependency.ProjectItem)
+	for _, id := range c.items[itemID].BlockerIDs {
+		if blocker, ok := c.items[id]; ok {
+			waits = append(waits, blocker.ProjectItem)
 		}
 	}
 	slices.SortStableFunc(waits, byNumber)
 	return waits
-}
-
-// blocked is the rule ListBlockedItems answers by: an open, unarchived item with an
-// incomplete dependency.
-func (c storeContents) blocked(item model.ProjectItem) bool {
-	return !item.Completed && !item.Archived && len(c.blockersOf(item.ID)) > 0
 }
 
 // filingsOf is an item's projects, by ID and name, in membership order. A row names the
@@ -535,7 +542,7 @@ func listContext(contents storeContents, items []model.ProjectItemInProject) ite
 			msg.itemTasks[item.ID] = tasks
 			msg.taskCounts[item.ID] = [2]int{done, len(tasks)}
 		}
-		if !contents.blocked(item.ProjectItem) {
+		if !contents.items[item.ID].Blocked {
 			continue
 		}
 		msg.blocked[item.ID] = true

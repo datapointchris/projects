@@ -48,13 +48,18 @@ func (i ProjectItem) Status() string {
 
 // ProjectItemDetail is a ProjectItem with everything filed against it.
 //
-// DependencyIDs and Tasks hold an empty slice rather than nil where an item has
-// none, so the API answers `[]` for them.
+// DependencyIDs, BlockerIDs and Tasks hold an empty slice rather than nil where an
+// item has none, so the API answers `[]` for them. BlockerIDs is what the item waits
+// on, the dependencies GetBlockers answers. Blocked is whether ListBlockedItems lists
+// the item. The service decides both, so a client reads them rather than working
+// them out from the dependencies.
 type ProjectItemDetail struct {
 	ProjectItem
 	Projects      []Project         `json:"projects"`
 	Memberships   []Membership      `json:"memberships,omitempty"`
 	DependencyIDs []string          `json:"dependency_ids"`
+	BlockerIDs    []string          `json:"blocker_ids"`
+	Blocked       bool              `json:"blocked"`
 	DependsOn     []ProjectItem     `json:"depends_on,omitempty"`
 	Tasks         []ProjectItemTask `json:"tasks"`
 }
@@ -69,6 +74,8 @@ type ProjectItemInProject struct {
 	Projects      []Project         `json:"projects"`
 	Memberships   []Membership      `json:"memberships,omitempty"`
 	DependencyIDs []string          `json:"dependency_ids"`
+	BlockerIDs    []string          `json:"blocker_ids"`
+	Blocked       bool              `json:"blocked"`
 	Tasks         []ProjectItemTask `json:"tasks"`
 }
 

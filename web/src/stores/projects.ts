@@ -422,20 +422,24 @@ export const useProjectsStore = defineStore('projects', () => {
 
   // --- Blocker tracking ---
 
+  // Only a row the API marks blocked has its blockers read, so the page shows blocked
+  // by the API's rule and asks once per blocked row rather than once per row.
   async function fetchItemBlockers() {
     const blockerMap: Record<string, ProjectItem[]> = {}
 
     await Promise.all(
-      items.value.map(async (item) => {
-        try {
-          const response = await api.get<ProjectItem[]>(`/project-items/${item.id}/blockers`)
-          if (response.data.length > 0) {
-            blockerMap[item.id] = response.data
+      items.value
+        .filter((item) => item.blocked)
+        .map(async (item) => {
+          try {
+            const response = await api.get<ProjectItem[]>(`/project-items/${item.id}/blockers`)
+            if (response.data.length > 0) {
+              blockerMap[item.id] = response.data
+            }
+          } catch {
+            // Non-critical — skip blocker info for this item
           }
-        } catch {
-          // Non-critical — skip blocker info for this item
-        }
-      }),
+        }),
     )
 
     itemBlockers.value = blockerMap

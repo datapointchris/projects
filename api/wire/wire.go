@@ -147,12 +147,16 @@ func NewProjectItemFields(i model.ProjectItem) ProjectItemFields {
 }
 
 // ProjectItem is an item with what is filed against it, the shape a list returns,
-// so a client reconciling the whole list needs no request per item.
+// so a client reconciling the whole list needs no request per item. BlockerIDs and
+// Blocked are the service's answers, so a client draws blocked rows without its own
+// copy of the rule.
 type ProjectItem struct {
 	ProjectItemFields
 	Projects      []Project               `json:"projects"`
 	Memberships   []ProjectItemMembership `json:"memberships"`
 	DependencyIDs []string                `json:"dependency_ids"`
+	BlockerIDs    []string                `json:"blocker_ids"`
+	Blocked       bool                    `json:"blocked"`
 	Tasks         []ProjectItemTask       `json:"tasks"`
 }
 
@@ -163,6 +167,8 @@ func NewProjectItem(d model.ProjectItemDetail) ProjectItem {
 		Projects:          Map(d.Projects, NewProject),
 		Memberships:       Map(d.Memberships, newProjectItemMembership),
 		DependencyIDs:     nonNil(d.DependencyIDs),
+		BlockerIDs:        nonNil(d.BlockerIDs),
+		Blocked:           d.Blocked,
 		Tasks:             Map(d.Tasks, NewProjectItemTask),
 	}
 }
@@ -193,6 +199,8 @@ type ProjectItemDetail struct {
 	Projects      []Project               `json:"projects"`
 	Memberships   []ProjectItemMembership `json:"memberships"`
 	DependencyIDs []string                `json:"dependency_ids"`
+	BlockerIDs    []string                `json:"blocker_ids"`
+	Blocked       bool                    `json:"blocked"`
 	DependsOn     []ProjectItemSummary    `json:"depends_on"`
 }
 
@@ -203,6 +211,8 @@ func NewProjectItemDetail(d model.ProjectItemDetail) ProjectItemDetail {
 		Projects:          Map(d.Projects, NewProject),
 		Memberships:       Map(d.Memberships, newProjectItemMembership),
 		DependencyIDs:     nonNil(d.DependencyIDs),
+		BlockerIDs:        nonNil(d.BlockerIDs),
+		Blocked:           d.Blocked,
 		DependsOn:         Map(d.DependsOn, newProjectItemSummary),
 	}
 }
@@ -218,6 +228,8 @@ type ProjectItemInProject struct {
 	Projects      []Project               `json:"projects"`
 	Memberships   []ProjectItemMembership `json:"memberships"`
 	DependencyIDs []string                `json:"dependency_ids"`
+	BlockerIDs    []string                `json:"blocker_ids"`
+	Blocked       bool                    `json:"blocked"`
 	Tasks         []ProjectItemTask       `json:"tasks"`
 }
 
@@ -230,6 +242,8 @@ func NewProjectItemInProject(i model.ProjectItemInProject) ProjectItemInProject 
 		Projects:          Map(i.Projects, NewProject),
 		Memberships:       Map(i.Memberships, newProjectItemMembership),
 		DependencyIDs:     nonNil(i.DependencyIDs),
+		BlockerIDs:        nonNil(i.BlockerIDs),
+		Blocked:           i.Blocked,
 		Tasks:             Map(i.Tasks, NewProjectItemTask),
 	}
 }
