@@ -12,11 +12,16 @@ import (
 // version is set at build time via ldflags. Falls back to Go module info.
 var version = ""
 
+// Version is the release this binary was built from, or dev. `go install
+// <module>@<tag>` applies no ldflags but records the tag as the module version.
+// A local `go build` records a VCS pseudo-version such as
+// v1.6.1-0.20260724161156-2c04703+dirty, which is valid semver too. So the
+// module version counts only where goselfupdate's release check accepts it.
 func Version() string {
 	if version != "" {
 		return version
 	}
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+	if info, ok := debug.ReadBuildInfo(); ok && goselfupdate.IsReleaseVersion(info.Main.Version) {
 		return info.Main.Version
 	}
 	return "dev"
