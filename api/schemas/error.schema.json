@@ -18,7 +18,7 @@
     },
     "code": {
       "type": "string",
-      "description": "A stable name for a refusal a client branches on: unknown_field for a body key the route does not read, or one from authentication."
+      "description": "A stable name for a refusal a client branches on: unknown_field for a body key the route does not read, incomplete_tasks for completing an item with a task open, unresolved_blockers for completing an item that depends on an unfinished one, or one from authentication."
     },
     "field": {
       "type": "string",

@@ -829,7 +829,7 @@ async function handleToggleComplete(item: ProjectItemInProject) {
     notify(item.completed ? `${item.title} reopened` : `${item.title} completed`, 'success')
     store.fetchItemBlockers()
   } catch (e) {
-    if (e instanceof ApiError && e.status === 400) {
+    if (e instanceof ApiError && e.code === 'incomplete_tasks') {
       notify(e.userMessage, 'error')
     } else {
       const detail = e instanceof ApiError ? e.userMessage : String(e)

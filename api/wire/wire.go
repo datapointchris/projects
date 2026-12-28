@@ -286,6 +286,17 @@ type Error struct {
 	Errors  []ValidationError `json:"errors,omitempty"`
 }
 
+// Each Code a refusal carries. A client branches on these, never on a status that
+// several refusals share.
+const (
+	// CodeUnknownField refuses a body key the route does not read, and writes nothing.
+	CodeUnknownField = "unknown_field"
+	// CodeIncompleteTasks refuses to complete an item while one of its tasks is open.
+	CodeIncompleteTasks = "incomplete_tasks"
+	// CodeUnresolvedBlockers refuses to complete an item while it depends on an unfinished one.
+	CodeUnresolvedBlockers = "unresolved_blockers"
+)
+
 // Version is the release a server was built from, as its tag names it.
 type Version struct {
 	Version string `json:"version"`

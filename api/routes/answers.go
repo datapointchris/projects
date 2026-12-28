@@ -75,7 +75,7 @@ func refuseInvalid(w http.ResponseWriter, r *http.Request, problems ...[]wire.Va
 	answer := wire.Error{Message: validationMessage(all), Errors: all}
 	for _, problem := range all {
 		if problem.Type == typeUnknownField {
-			answer.Code, answer.Field = codeUnknownField, fmt.Sprint(problem.Loc[len(problem.Loc)-1])
+			answer.Code, answer.Field = wire.CodeUnknownField, fmt.Sprint(problem.Loc[len(problem.Loc)-1])
 			break
 		}
 	}
@@ -83,37 +83,39 @@ func refuseInvalid(w http.ResponseWriter, r *http.Request, problems ...[]wire.Va
 	return true
 }
 
-// statusOfRefusal is what each rule's refusal answers.
+// statusOfRefusal is what each rule's refusal answers. A refusal a client branches
+// on also carries its code, because a status names several refusals.
 var statusOfRefusal = []struct {
 	kind   error
 	status int
+	code   string
 }{
-	{model.ErrNotFound, http.StatusNotFound},
+	{model.ErrNotFound, http.StatusNotFound, ""},
 
-	{model.ErrDuplicateName, http.StatusConflict},
-	{model.ErrDuplicateID, http.StatusConflict},
-	{model.ErrAmbiguousName, http.StatusConflict},
-	{model.ErrAlreadyInProject, http.StatusConflict},
-	{model.ErrDuplicateDependency, http.StatusConflict},
-	{model.ErrCyclicDependency, http.StatusConflict},
-	{model.ErrLastProject, http.StatusConflict},
-	{model.ErrIncompleteOrphans, http.StatusConflict},
-	{model.ErrUnresolvedBlockers, http.StatusConflict},
-	{model.ErrNothingToUndo, http.StatusConflict},
-	{model.ErrUndoSuperseded, http.StatusConflict},
+	{model.ErrDuplicateName, http.StatusConflict, ""},
+	{model.ErrDuplicateID, http.StatusConflict, ""},
+	{model.ErrAmbiguousName, http.StatusConflict, ""},
+	{model.ErrAlreadyInProject, http.StatusConflict, ""},
+	{model.ErrDuplicateDependency, http.StatusConflict, ""},
+	{model.ErrCyclicDependency, http.StatusConflict, ""},
+	{model.ErrLastProject, http.StatusConflict, ""},
+	{model.ErrIncompleteOrphans, http.StatusConflict, ""},
+	{model.ErrUnresolvedBlockers, http.StatusConflict, wire.CodeUnresolvedBlockers},
+	{model.ErrNothingToUndo, http.StatusConflict, ""},
+	{model.ErrUndoSuperseded, http.StatusConflict, ""},
 
-	{model.ErrUnknownKind, http.StatusUnprocessableEntity},
-	{model.ErrUnknownStatus, http.StatusUnprocessableEntity},
-	{model.ErrUnknownItemStatus, http.StatusUnprocessableEntity},
-	{model.ErrInvalidReference, http.StatusUnprocessableEntity},
-	{model.ErrReservedName, http.StatusUnprocessableEntity},
-	{model.ErrDropReasonRequired, http.StatusUnprocessableEntity},
-	{model.ErrSelfDependency, http.StatusUnprocessableEntity},
-	{model.ErrInvertedWindow, http.StatusUnprocessableEntity},
-	{model.ErrNoProjects, http.StatusUnprocessableEntity},
-	{model.ErrRepoNamedProject, http.StatusUnprocessableEntity},
+	{model.ErrUnknownKind, http.StatusUnprocessableEntity, ""},
+	{model.ErrUnknownStatus, http.StatusUnprocessableEntity, ""},
+	{model.ErrUnknownItemStatus, http.StatusUnprocessableEntity, ""},
+	{model.ErrInvalidReference, http.StatusUnprocessableEntity, ""},
+	{model.ErrReservedName, http.StatusUnprocessableEntity, ""},
+	{model.ErrDropReasonRequired, http.StatusUnprocessableEntity, ""},
+	{model.ErrSelfDependency, http.StatusUnprocessableEntity, ""},
+	{model.ErrInvertedWindow, http.StatusUnprocessableEntity, ""},
+	{model.ErrNoProjects, http.StatusUnprocessableEntity, ""},
+	{model.ErrRepoNamedProject, http.StatusUnprocessableEntity, ""},
 
-	{model.ErrIncompleteTasks, http.StatusBadRequest},
+	{model.ErrIncompleteTasks, http.StatusBadRequest, wire.CodeIncompleteTasks},
 }
 
 // fail answers what a rule returned. A refusal says its own words, and one naming a
@@ -126,7 +128,7 @@ var statusOfRefusal = []struct {
 func (t *table) fail(w http.ResponseWriter, r *http.Request, err error) {
 	for _, known := range statusOfRefusal {
 		if errors.Is(err, known.kind) {
-			answerRefusal(w, r, known.status, err)
+			answerRefusal(w, r, known.status, known.code, err)
 			return
 		}
 	}
@@ -135,7 +137,7 @@ func (t *table) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &refusal):
 		t.logFailure(r, "a refusal's kind has no row in statusOfRefusal", err)
-		answerRefusal(w, r, http.StatusUnprocessableEntity, err)
+		answerRefusal(w, r, http.StatusUnprocessableEntity, "", err)
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		t.logFailure(r, "request ran out of time", err)
 		writeRefusal(w, r, http.StatusServiceUnavailable, "The database did not answer in time.", nil)
@@ -151,7 +153,7 @@ func (t *table) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func answerRefusal(w http.ResponseWriter, r *http.Request, status int, err error) {
+func answerRefusal(w http.ResponseWriter, r *http.Request, status int, code string, err error) {
 	var refusal *model.Refusal
 	if errors.As(err, &refusal) && refusal.Field != "" {
 		problem := wire.ValidationError{
@@ -161,7 +163,7 @@ func answerRefusal(w http.ResponseWriter, r *http.Request, status int, err error
 		refuseInvalid(w, r, []wire.ValidationError{problem})
 		return
 	}
-	writeRefusal(w, r, status, err.Error(), nil)
+	writeError(w, r, status, wire.Error{Message: err.Error(), Code: code})
 }
 
 func (t *table) logFailure(r *http.Request, message string, err error) {

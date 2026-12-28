@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -428,20 +427,20 @@ func noteDependentsLeftBlocked(cmd *cobra.Command, source *dataSource, archived 
 	}
 }
 
-// refusedForOpenTasks is the API refusing to complete an item, which it answers
-// with 400 only while one of the item's tasks is open.
+// refusedForOpenTasks is the API refusing to complete an item while one of its
+// tasks is open, as the refusal's code names it.
 func refusedForOpenTasks(err error, edit apiclient.ItemChanges) bool {
 	var refused *apiclient.APIError
 	return edit.Completed != nil && *edit.Completed &&
-		errors.As(err, &refused) && refused.StatusCode == http.StatusBadRequest
+		errors.As(err, &refused) && refused.Code == wire.CodeIncompleteTasks
 }
 
-// refusedForBlockers is the API refusing to complete an item, which it answers
-// with 409 only while the item waits on an unfinished one.
+// refusedForBlockers is the API refusing to complete an item while it waits on
+// an unfinished one, as the refusal's code names it.
 func refusedForBlockers(err error, edit apiclient.ItemChanges) bool {
 	var refused *apiclient.APIError
 	return edit.Completed != nil && *edit.Completed &&
-		errors.As(err, &refused) && refused.StatusCode == http.StatusConflict
+		errors.As(err, &refused) && refused.Code == wire.CodeUnresolvedBlockers
 }
 
 func newItemsDeleteCommand() *cobra.Command {

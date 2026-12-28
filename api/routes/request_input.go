@@ -34,12 +34,9 @@ const (
 	messageUnknownField  = "Extra inputs are not permitted"
 )
 
-// typeUnknownField is a refused key's type, as Pydantic names it, and
-// codeUnknownField is the code of an answer refusing one, which a client branches on.
-const (
-	typeUnknownField = "extra_forbidden"
-	codeUnknownField = "unknown_field"
-)
+// typeUnknownField is a refused key's type, as Pydantic names it. An answer
+// refusing one carries wire.CodeUnknownField.
+const typeUnknownField = "extra_forbidden"
 
 // requestBody reads a JSON object field by field. A partial update has to tell a
 // field left out from a field sent as null, which no struct's zero value can, so a

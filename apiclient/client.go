@@ -46,7 +46,7 @@ type APIError struct {
 
 // UnknownField reports a body key the API refused, before writing anything, as one it does not read.
 func (e *APIError) UnknownField() bool {
-	return e.StatusCode == http.StatusUnprocessableEntity && e.Code == "unknown_field"
+	return e.StatusCode == http.StatusUnprocessableEntity && e.Code == wire.CodeUnknownField
 }
 
 // Read is whether the refused request only read, so sending it again changes nothing.

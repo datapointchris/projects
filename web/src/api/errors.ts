@@ -13,7 +13,7 @@
 interface AxiosLikeError {
   response?: {
     status: number
-    data?: { message?: string; errors?: Record<string, unknown>[] }
+    data?: { message?: string; code?: string; errors?: Record<string, unknown>[] }
     headers?: Record<string, string>
   }
   message?: string
@@ -33,6 +33,8 @@ export class ApiError extends Error {
   readonly status?: number
   /** Error detail from API response */
   readonly detail: string
+  /** The refusal's code, such as incomplete_tasks, where the API names one to branch on */
+  readonly code?: string
   /** Field-level validation errors from API (422 responses) */
   readonly validationErrors: ValidationError[]
   /** Request ID for cross-service tracing */
@@ -44,6 +46,7 @@ export class ApiError extends Error {
     message: string
     status?: number
     detail: string
+    code?: string
     validationErrors?: ValidationError[]
     requestId?: string
     isNetworkError?: boolean
@@ -52,6 +55,7 @@ export class ApiError extends Error {
     this.name = 'ApiError'
     this.status = opts.status
     this.detail = opts.detail
+    this.code = opts.code
     this.validationErrors = opts.validationErrors ?? []
     this.requestId = opts.requestId
     this.isNetworkError = opts.isNetworkError ?? false
@@ -91,13 +95,18 @@ export function extractApiError(error: unknown): ApiError {
   const { status, data, headers } = axiosError.response
   const requestId = (headers?.['x-request-id'] as string) || undefined
 
-  // {"error": <status phrase>, "message": <reason>}, and a 422 adds each refused input as `errors`
+  // {"error": <status phrase>, "message": <reason>}. A 422 adds each refused input as `errors`,
+  // and a refusal a client branches on adds its `code`.
   let detail = 'An unexpected error occurred'
+  let code: string | undefined
   const validationErrors: ValidationError[] = []
 
   if (data) {
     if (typeof data.message === 'string' && data.message) {
       detail = data.message
+    }
+    if (typeof data.code === 'string' && data.code) {
+      code = data.code
     }
     if (Array.isArray(data.errors)) {
       for (const err of data.errors) {
@@ -115,6 +124,7 @@ export function extractApiError(error: unknown): ApiError {
     message: `API ${status}: ${detail}`,
     status,
     detail,
+    code,
     validationErrors,
     requestId,
   })
