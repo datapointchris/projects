@@ -1,4 +1,4 @@
-# forge-toolchain: 84
+# forge-toolchain: 85
 name: CI
 
 # A pull request's run tests the pull request merged into its base. Its
@@ -23,15 +23,18 @@ jobs:
   # The shared workflow runs forge's CI blocks for the stacks and components
   # named here, at the release the toolchain declaration pins.
   validate:
-    uses: datapointchris/reusable-workflows/.github/workflows/validate-stacks.yml@v1.18.0
+    uses: datapointchris/reusable-workflows/.github/workflows/validate-stacks.yml@v1.19.0
     permissions:
       actions: write
       contents: read
       id-token: write
+      packages: read
     with:
       stacks: '["go","vue","docker"]'
       components: '{"docker":[{"dir":"."}],"go":[{"dir":"."}],"vue":[{"dir":"web"}]}'
       hooks: '["check-yaml","check-toml","check-json","end-of-file-fixer","trailing-whitespace","check-executables-have-shebangs","check-shebang-scripts-are-executable","check-added-large-files","check-merge-conflict","mixed-line-ending","check-case-conflict","detect-private-key","gitleaks","check-json5","markdownlint","shellcheck","shfmt","bats","codespell","gofumpt","golangci-lint","go-vet-repo-mod","go-build-repo-mod","go-mod-tidy-repo","sqlc-diff","sqlc-diff-postgres","vue-eslint","vue-prettier","vue-typecheck","hadolint","docker-compose-config","jactionlint","sqlfluff-lint","sqlfluff-lint-postgres","kubernetes-manifests"]'
+      stack-smoke: '{"compose-file":"docker-compose.dev.yml","playwright":"web"}'
+      image-builds: '[{"image":"ghcr.io/${{ github.repository }}","context":".","build-args":"PROJECTS_VERSION=0.0.0"}]'
       runs-on: '["ubuntu-26.04"]'
 
   already-passed:
@@ -291,58 +294,3 @@ jobs:
           -H "Authorization: Bearer $GH_TOKEN"
           -H "Accept: application/vnd.github+json"
           "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
-
-# > custom:after:all - the images and the web smoke
-
-  # The release builds the image only after it has tagged, and .dockerignore is an
-  # allowlist of what the binary imports, so a missing directory would otherwise
-  # surface with the version already cut.
-  api-image:
-    # forge guard: the job's own condition is the last term
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.already-passed.outputs.passed != 'true' }}
-    needs: already-passed
-    name: API image
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build the image without pushing it
-        run: docker build --build-arg PROJECTS_VERSION=0.0.0 .
-
-  # Builds the web image as the release will, then drives one roundtrip through
-  # the stack it ships in: Caddy's routes, the browser login against a stand-in
-  # identity provider, and a project named with a slash reaching the API. The
-  # vue-web job's unit tests reach none of those.
-  web-stack:
-    # forge guard: the job's own condition is the last term
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.already-passed.outputs.passed != 'true' }}
-    needs: already-passed
-    name: Web image and its smoke
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - run: npm ci --strict-allow-scripts
-
-      - name: Build and start the stack
-        working-directory: .
-        run: docker compose -f docker-compose.dev.yml up --build --wait
-
-      - run: npx playwright install --with-deps chromium
-
-      - run: npx playwright test
-
-      - name: Print the stack's logs
-        if: failure()
-        working-directory: .
-        run: docker compose -f docker-compose.dev.yml logs --no-color
