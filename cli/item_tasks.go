@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/datapointchris/goclikit"
 	"github.com/spf13/cobra"
@@ -161,13 +163,46 @@ func runTaskUpdate(cmd *cobra.Command, itemRef, taskID string, edit apiclient.Ta
 	defer func() { _ = source.Close() }()
 	task, err := source.client.UpdateTask(cmd.Context(), itemRef, taskID, edit)
 	if err != nil {
-		return source.explain(err)
+		return explainTaskRefusal(cmd, source, itemRef, err)
 	}
 	if asJSON {
 		return encodeJSON(cmd.OutOrStdout(), task)
 	}
 	printText(cmd.OutOrStdout(), "Updated task %q → %s (%s)\n", task.Title, taskState(task), task.ID)
 	return nil
+}
+
+// explainTaskRefusal words a failed request on one task. When the API refused the
+// task argument as no task ID, as a `#` position from the tasks table is, the
+// error names the column that holds the ID and lists the item's tasks, so the ID
+// is on screen. A failed read of that list leaves just the command that prints it.
+func explainTaskRefusal(cmd *cobra.Command, source *dataSource, itemRef string, err error) error {
+	explained := source.explain(err)
+	if !refusedTaskID(err) {
+		return explained
+	}
+	explained = fmt.Errorf("%w\n<task> is a task's ID, the last column of: projects items tasks list %s", explained, itemRef)
+	tasks, listErr := source.client.ListTasks(cmd.Context(), itemRef)
+	if listErr != nil || len(tasks) == 0 {
+		return explained
+	}
+	var table strings.Builder
+	printTasksTable(&table, tasks)
+	return fmt.Errorf("%w\n\n%s", explained, strings.TrimRight(table.String(), "\n"))
+}
+
+// refusedTaskID is the API refusing the task in the request's path as no ID.
+func refusedTaskID(err error) bool {
+	var refused *apiclient.APIError
+	if !errors.As(err, &refused) {
+		return false
+	}
+	for _, problem := range refused.Problems {
+		if slices.Equal(problem.Loc, []any{"path", "task_id"}) {
+			return true
+		}
+	}
+	return false
 }
 
 func newTasksRemoveCommand() *cobra.Command {
@@ -194,7 +229,7 @@ func newTasksRemoveCommand() *cobra.Command {
 				}
 			}
 			if err := source.client.DeleteTask(cmd.Context(), args[0], args[1]); err != nil {
-				return source.explain(err)
+				return explainTaskRefusal(cmd, source, args[0], err)
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Deleted task %s\n", args[1])
 			return nil
