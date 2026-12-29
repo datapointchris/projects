@@ -15,11 +15,18 @@ import (
 	"github.com/datapointchris/projects/prompt"
 )
 
+// usageMistake is a refusal the command line alone shows to be wrong, found by a
+// check a command makes itself. exitCodeFor maps it to 2.
+type usageMistake struct{ error }
+
+func (u usageMistake) Unwrap() error { return u.error }
+
 // confirm asks a yes/no question on stderr and reads the answer from stdin. With
-// no terminal it refuses rather than read an answer nobody typed.
+// no terminal it refuses rather than read an answer nobody typed. The caller left
+// out --yes where nobody could answer, so that refusal is a usage mistake.
 func confirm(cmd *cobra.Command, question string) (bool, error) {
 	if !interactive(cmd) {
-		return false, errors.New("refusing to prompt without an interactive terminal; pass --yes to confirm")
+		return false, usageMistake{errors.New("refusing to prompt without an interactive terminal; pass --yes to confirm")}
 	}
 	return readConfirmation(cmd.ErrOrStderr(), cmd.InOrStdin(), question)
 }

@@ -183,7 +183,8 @@ func exitCodeFor(err error) int {
 		return int(code)
 	}
 	var missingConfig *config.MissingNamedFileError
-	if errors.Is(err, goclikit.ErrUsage) || errors.As(err, &missingConfig) {
+	var mistake usageMistake
+	if errors.Is(err, goclikit.ErrUsage) || errors.As(err, &missingConfig) || errors.As(err, &mistake) {
 		return 2
 	}
 	var silent noAnswerError

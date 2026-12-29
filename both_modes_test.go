@@ -85,6 +85,7 @@ func TestTheCommandsAnswerTheSameInBothModes(t *testing.T) {
 
 			run(2, "items", "create", "--title", "No project given", "--no-input")
 			run(1, "show", "A project nobody made")
+			run(2, "items", "delete", number)
 			if _, err := os.Stat(filepath.Join(dir, "projects.db")); mode == "api" && err == nil {
 				t.Error("API mode opened a database")
 			}

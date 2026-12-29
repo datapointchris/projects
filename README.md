@@ -106,7 +106,7 @@ projects items dependencies add 43 --depends-on 42       # 43 waits on 42
 | ---- | ------- |
 | `0` | Done |
 | `1` | Refused or failed: not found, not logged in, a rule said no, or a write the API may have carried out |
-| `2` | A usage error: an unknown flag, a missing argument, a value the API refused as input |
+| `2` | A usage error: an unknown flag, a missing argument, a value the API refused as input, a delete with no terminal and no `--yes` |
 | `4` | Running it again is safe and may succeed: the API or the login provider gave no answer, a `429`, or a `5xx` to a read |
 
 A read is retried before it exits 4, on a failed connection, an answer cut short, or a `429`, `502`,
